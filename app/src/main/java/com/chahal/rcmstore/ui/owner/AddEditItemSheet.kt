@@ -109,13 +109,15 @@ fun AddEditItemSheet(
         }
 
         LaunchedEffect(sheet.overridePhotoPath) {
-            if (!sheet.overridePhotoPath.isNullOrBlank()) {
-                photoPath = sheet.overridePhotoPath
+            val overridePath = sheet.overridePhotoPath
+            if (!overridePath.isNullOrBlank()) {
+                photoPath = overridePath
             }
         }
         LaunchedEffect(sheet.scannedBarcode) {
-            if (!sheet.scannedBarcode.isNullOrBlank()) {
-                barcode = sheet.scannedBarcode
+            val scanned = sheet.scannedBarcode
+            if (!scanned.isNullOrBlank()) {
+                barcode = scanned
             }
         }
 
