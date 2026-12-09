@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_permission_needed">ਸਮਾਨ ਦੀ ਫ਼ੋਟੋ ਖਿੱਚਣ ਅਤੇ ਬਾਰਕੋਡ ਸਕੈਨ ਕਰਨ ਲਈ ਕੈਮਰੇ ਦੀ ਇਜਾਜ਼ਤ ਚਾਹੀਦੀ ਹੈ।</string>
+    <string name="sync_channel_name">ਸਟੋਰ ਸਿੰਕ</string>
+</resources>

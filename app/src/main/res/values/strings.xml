@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_permission_needed">Camera permission is needed to take product photos and scan barcodes.</string>
+    <string name="sync_channel_name">Store Sync</string>
+</resources>

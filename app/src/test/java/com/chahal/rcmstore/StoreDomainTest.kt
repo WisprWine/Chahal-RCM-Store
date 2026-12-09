@@ -1,0 +1,32 @@
+package com.chahal.rcmstore
+
+import com.chahal.rcmstore.core.database.SaleLineSnapshot
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import kotlin.math.roundToInt
+
+class StoreDomainTest {
+    @Test
+    fun looseWeightPriceCalculationIsAccurate() {
+        val perKgRate = 140
+        val p250 = (perKgRate * 0.25).roundToInt()
+        val p500 = (perKgRate * 0.5).roundToInt()
+        assertEquals(35, p250)
+        assertEquals(70, p500)
+    }
+
+    @Test
+    fun saleLineSnapshotRoundTripSerialization() {
+        val json = Json { ignoreUnknownKeys = true }
+        val lines = listOf(
+            SaleLineSnapshot(key = "oil-1_1l", itemId = "oil-1", label = "Health Guard Oil (1L)", unitPrice = 165, qty = 2, unitCost = 148),
+            SaleLineSnapshot(key = "biscuit-1", itemId = "biscuit-1", label = "Butter Jeera Biscuits", unitPrice = 25, qty = 1, unitCost = 20),
+        )
+        val encoded = json.encodeToString(lines)
+        val decoded = json.decodeFromString<List<SaleLineSnapshot>>(encoded)
+        assertEquals(lines, decoded)
+        assertEquals(355, decoded.sumOf { it.unitPrice * it.qty })
+    }
+}
