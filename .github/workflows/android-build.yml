@@ -3,7 +3,11 @@ name: Build Chahal RCM Store APKs
 on:
   push:
     branches: [ main ]
+    tags: [ "v*" ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -43,3 +47,22 @@ jobs:
         with:
           name: chahal-rcm-prod-debug-apk
           path: app/build/outputs/apk/prod/debug/*.apk
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p release-apks
+          cp app/build/outputs/apk/dev/debug/*.apk release-apks/chahal-rcm-dev-debug.apk
+          cp app/build/outputs/apk/prod/debug/*.apk release-apks/chahal-rcm-prod-debug.apk
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            TITLE="Chahal RCM Store ${TAG}"
+          else
+            TAG="v1.0.0-b${GITHUB_RUN_NUMBER}"
+            TITLE="Chahal RCM Store v1.0.0 (Build ${GITHUB_RUN_NUMBER} • ${GITHUB_SHA::7})"
+          fi
+          gh release create "$TAG" release-apks/*.apk \
+            --title "$TITLE" \
+            --notes "Automated build from commit \`${GITHUB_SHA::7}\` (\`testDevDebugUnitTest\` passed). Install \`chahal-rcm-dev-debug.apk\` (**RCM Dev**) or \`chahal-rcm-prod-debug.apk\` (**Chahal RCM Store**)." \
+            --latest
