@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ChahalRcmStore"
+rootProject.name = "CounterApp"
 include(":app")

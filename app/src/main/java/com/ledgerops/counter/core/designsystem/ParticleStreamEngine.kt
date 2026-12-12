@@ -1,0 +1,349 @@
+package com.ledgerops.counter.core.designsystem
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.random.Random
+
+private const val PARTICLES_PER_BURST = 360
+
+private class MicroParticle(
+    val delayNs: Long,
+    val travelNs: Long,
+    val radiusDp: Float,
+    val baseAlpha: Float,
+    val seedAngle: Float,
+    val seedOffsetX: Float,
+    val seedOffsetY: Float,
+    val arcLift: Float,
+    val swirlCycles: Float,
+    val swirlRadius: Float,
+    val driftX: Float,
+    val driftY: Float,
+    val arrivalTimeNs: Long,
+    var landed: Boolean = false,
+)
+
+private class ParticleBurst(
+    val startNs: Long,
+    val reverse: Boolean,
+    val amountRs: Int,
+    val startAnchor: Offset,
+    val endAnchor: Offset,
+    val particles: List<MicroParticle>,
+) {
+    var landedCount: Int = 0
+    val maxEndNs: Long = startNs + (particles.maxOfOrNull { it.delayNs + it.travelNs } ?: 0L)
+}
+
+@Stable
+class ParticleFlightController {
+    var dockRect by mutableStateOf(Rect.Zero)
+    private val anchors = mutableStateMapOf<String, Offset>()
+    private val activeBursts = mutableListOf<ParticleBurst>()
+
+    var pendingFlyRs by mutableIntStateOf(0)
+        private set
+    var pendingDrainRs by mutableIntStateOf(0)
+        private set
+    var dockSpringY by mutableFloatStateOf(0f)
+        private set
+    var dockSpringScale by mutableFloatStateOf(1f)
+        private set
+    val hasActiveReverseBursts: Boolean
+        get() = activeBursts.any { it.reverse }
+    val hasActiveBursts: Boolean
+        get() = activeBursts.isNotEmpty()
+
+    private var dockSpringVelY = 0f
+    private var dockSpringVelScale = 0f
+    private var frameTick by mutableLongStateOf(0L)
+    internal var animVersion by mutableIntStateOf(0)
+        private set
+
+    fun updateAnchor(key: String, centerInRoot: Offset) {
+        anchors[key] = centerInRoot
+    }
+
+    fun updateScreenSize(width: Float, height: Float) {
+        if (width > 0f && height > 0f) {
+            screenExtent = Offset(width, height)
+        }
+    }
+
+    private var screenExtent by mutableStateOf(Offset(1080f, 2200f))
+
+    fun modifierForAnchor(key: String): Modifier = Modifier.onGloballyPositioned { coords ->
+        val b = coords.boundsInRoot()
+        if (!b.isEmpty) {
+            anchors[key] = Offset(b.center.x, b.center.y)
+        }
+    }
+
+    fun modifierForDock(): Modifier = Modifier.onGloballyPositioned { coords ->
+        val b = coords.boundsInRoot()
+        if (!b.isEmpty) {
+            dockRect = b
+        }
+    }
+
+    fun launchForward(anchorKey: String, amountRs: Int) {
+        if (amountRs <= 0) return
+        val screen = screenExtent
+        val start = anchors[anchorKey] ?: Offset(screen.x * 0.5f, screen.y * 0.45f)
+        val end = if (!dockRect.isEmpty) dockRect.center else Offset(screen.x * 0.5f, screen.y - 260f)
+        enqueueBurst(reverse = false, amountRs = amountRs, startAnchor = start, endAnchor = end)
+    }
+
+    fun launchReverse(anchorKey: String, amountRs: Int) {
+        if (amountRs <= 0) return
+        val screen = screenExtent
+        val end = anchors[anchorKey] ?: Offset(screen.x * 0.5f, screen.y * 0.45f)
+        val start = if (!dockRect.isEmpty) dockRect.center else Offset(screen.x * 0.5f, screen.y - 260f)
+        enqueueBurst(reverse = true, amountRs = amountRs, startAnchor = start, endAnchor = end)
+        dockSpringVelY += 2.2f
+        dockSpringVelScale -= 0.03f
+    }
+
+    fun clearImmediate() {
+        activeBursts.clear()
+        pendingFlyRs = 0
+        pendingDrainRs = 0
+        dockSpringY = 0f
+        dockSpringScale = 1f
+        dockSpringVelY = 0f
+        dockSpringVelScale = 0f
+    }
+
+    private fun enqueueBurst(
+        reverse: Boolean,
+        amountRs: Int,
+        startAnchor: Offset,
+        endAnchor: Offset,
+    ) {
+        val now = System.nanoTime()
+        val rng = Random(now xor amountRs.toLong())
+        val particles = List(PARTICLES_PER_BURST) { idx ->
+            val tFrac = idx.toFloat() / PARTICLES_PER_BURST.toFloat()
+            val delayMs = (tFrac * 980f + rng.nextFloat() * 140f).toLong()
+            val travelMs = (1180f + rng.nextFloat() * 680f).toLong()
+            val delayNs = delayMs * 1_000_000L
+            val travelNs = travelMs * 1_000_000L
+            MicroParticle(
+                delayNs = delayNs,
+                travelNs = travelNs,
+                radiusDp = 0.40f + rng.nextFloat() * 1.05f,
+                baseAlpha = 0.42f + rng.nextFloat() * 0.54f,
+                seedAngle = rng.nextFloat() * (2f * PI.toFloat()),
+                seedOffsetX = (rng.nextFloat() - 0.5f) * 28f,
+                seedOffsetY = (rng.nextFloat() - 0.5f) * 18f,
+                arcLift = 110f + rng.nextFloat() * 170f,
+                swirlCycles = (1.6f + rng.nextFloat() * 2.2f) * if (rng.nextBoolean()) 1f else -1f,
+                swirlRadius = 18f + rng.nextFloat() * 44f,
+                driftX = (rng.nextFloat() - 0.5f) * 64f,
+                driftY = -28f - rng.nextFloat() * 54f,
+                arrivalTimeNs = now + delayNs + travelNs,
+            )
+        }
+        activeBursts.add(
+            ParticleBurst(
+                startNs = now,
+                reverse = reverse,
+                amountRs = amountRs,
+                startAnchor = startAnchor,
+                endAnchor = endAnchor,
+                particles = particles,
+            ),
+        )
+        recomputePendingTotals()
+        animVersion++
+    }
+
+    internal fun stepFrame(nowNs: Long, dtSec: Float) {
+        frameTick = nowNs
+        val clampedDt = dtSec.coerceIn(0.001f, 0.05f)
+        var anyChanged = false
+
+        val iter = activeBursts.iterator()
+        while (iter.hasNext()) {
+            val burst = iter.next()
+            var newlyLanded = 0
+            for (p in burst.particles) {
+                if (!p.landed && nowNs >= p.arrivalTimeNs) {
+                    p.landed = true
+                    burst.landedCount++
+                    newlyLanded++
+                }
+            }
+            if (newlyLanded > 0) {
+                anyChanged = true
+                if (!burst.reverse) {
+                    val kick = min(newlyLanded, 8)
+                    dockSpringVelY += 0.34f * kick
+                    dockSpringVelScale += 0.0055f * kick
+                } else {
+                    val kick = min(newlyLanded, 8)
+                    dockSpringVelY -= 0.16f * kick
+                }
+            }
+            if (nowNs >= burst.maxEndNs) {
+                iter.remove()
+                anyChanged = true
+            }
+        }
+
+        if (anyChanged) {
+            recomputePendingTotals()
+        }
+
+        // Damped spring integration synced directly to particle impact rhythm
+        val stiffness = 210f
+        val damping = 17.5f
+        val accY = -stiffness * dockSpringY - damping * dockSpringVelY
+        dockSpringVelY += accY * clampedDt
+        dockSpringY = (dockSpringY + dockSpringVelY * clampedDt * 60f * 0.16f).coerceIn(-12f, 12f)
+
+        val accS = -stiffness * (dockSpringScale - 1f) - damping * dockSpringVelScale
+        dockSpringVelScale += accS * clampedDt
+        dockSpringScale = (dockSpringScale + dockSpringVelScale * clampedDt * 60f * 0.16f).coerceIn(0.95f, 1.07f)
+    }
+
+    private fun recomputePendingTotals() {
+        var fly = 0
+        var drain = 0
+        for (b in activeBursts) {
+            val frac = (b.landedCount.toFloat() / PARTICLES_PER_BURST.toFloat()).coerceIn(0f, 1f)
+            val remaining = (b.amountRs * (1f - frac)).roundToInt().coerceAtLeast(0)
+            if (b.reverse) drain += remaining else fly += remaining
+        }
+        pendingFlyRs = fly
+        pendingDrainRs = drain
+    }
+
+    internal fun currentBursts(): List<ParticleBurst> {
+        // Trigger Compose snapshot read when animating
+        @Suppress("UNUSED_VARIABLE")
+        val t = frameTick
+        return activeBursts
+    }
+}
+
+@Composable
+fun rememberParticleFlightController(): ParticleFlightController {
+    val controller = remember { ParticleFlightController() }
+
+    LaunchedEffect(controller.animVersion) {
+        var lastNs = 0L
+        while (
+            controller.hasActiveBursts ||
+            kotlin.math.abs(controller.dockSpringY) > 0.04f ||
+            kotlin.math.abs(controller.dockSpringScale - 1f) > 0.001f
+        ) {
+            withFrameNanos { frameNs ->
+                val dt = if (lastNs == 0L) 0.016f else (frameNs - lastNs) / 1_000_000_000f
+                lastNs = frameNs
+                controller.stepFrame(frameNs, dt)
+            }
+        }
+    }
+
+    return controller
+}
+
+@Composable
+fun ParticleStreamOverlay(
+    controller: ParticleFlightController,
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    Canvas(modifier = modifier.fillMaxSize()) {
+        controller.updateScreenSize(size.width, size.height)
+        val bursts = controller.currentBursts()
+        if (bursts.isEmpty()) return@Canvas
+        val nowNs = System.nanoTime()
+        val pxPerDp = with(density) { 1.dp.toPx() }
+
+        for (burst in bursts) {
+            val p0 = burst.startAnchor
+            val p2 = burst.endAnchor
+            val midX = (p0.x + p2.x) * 0.5f
+
+            for (p in burst.particles) {
+                val localNs = nowNs - burst.startNs - p.delayNs
+                if (localNs <= 0L) continue
+                val u = (localNs.toFloat() / p.travelNs.toFloat()).coerceIn(0f, 1f)
+                if (u >= 1f) continue
+
+                // Smooth acceleration + organic rise/swirl before pouring into destination
+                val easeU = u * u * (3f - 2f * u)
+                val riseEnv = sin(u * PI.toFloat()).pow(0.75f)
+                val apexY = min(p0.y, p2.y) - p.arcLift * pxPerDp * 0.45f + p.driftY * pxPerDp * riseEnv
+                val ctrl = Offset(midX + p.driftX * pxPerDp, apexY)
+
+                val inv = 1f - easeU
+                val bx = inv * inv * p0.x + 2f * inv * easeU * ctrl.x + easeU * easeU * p2.x
+                val by = inv * inv * p0.y + 2f * inv * easeU * ctrl.y + easeU * easeU * p2.y
+
+                // Organic multi-frequency wobble + vortex funnel narrowing near arrival
+                val funnelWidth = (1f - easeU * 0.86f)
+                val angle = p.seedAngle + u * p.swirlCycles * (2f * PI.toFloat())
+                val swirl = p.swirlRadius * pxPerDp * riseEnv * funnelWidth
+                val px = bx + p.seedOffsetX * pxPerDp * (1f - u) + cos(angle) * swirl
+                val py = by + p.seedOffsetY * pxPerDp * (1f - u) + sin(angle) * swirl * 0.55f
+
+                // Alpha fade-in on eruption, sharp brightness in flight, smooth absorb on dock/button entry
+                val fadeIn = min(1f, u / 0.14f)
+                val fadeOut = max(0f, min(1f, (1f - u) / 0.12f))
+                val alpha = (p.baseAlpha * fadeIn * fadeOut).coerceIn(0f, 1f)
+                if (alpha <= 0.02f) continue
+
+                val radius = p.radiusDp * pxPerDp
+                if (!isDark) {
+                    drawCircle(
+                        color = Color(0xFF08080A).copy(alpha = alpha * 0.24f),
+                        radius = radius * 1.95f,
+                        center = Offset(px, py),
+                    )
+                } else if (radius > 1.05f * pxPerDp) {
+                    drawCircle(
+                        color = Color.White.copy(alpha = alpha * 0.22f),
+                        radius = radius * 2.15f,
+                        center = Offset(px, py),
+                    )
+                }
+                drawCircle(
+                    color = Color.White.copy(alpha = alpha),
+                    radius = radius,
+                    center = Offset(px, py),
+                )
+            }
+        }
+    }
+}

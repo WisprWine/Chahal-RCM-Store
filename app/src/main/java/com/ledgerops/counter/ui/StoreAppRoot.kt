@@ -1,0 +1,905 @@
+package com.ledgerops.counter.ui
+
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import com.ledgerops.counter.core.backdrop.backdrops.layerBackdrop
+import com.ledgerops.counter.core.backdrop.backdrops.rememberLayerBackdrop
+import com.ledgerops.counter.core.backdrop.catalog.components.LiquidBottomTab
+import com.ledgerops.counter.core.backdrop.catalog.components.LiquidBottomTabs
+import com.ledgerops.counter.core.database.PricingType
+import com.ledgerops.counter.core.designsystem.AppLanguage
+import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
+import com.ledgerops.counter.core.designsystem.OneUiCollapsingScaffold
+import com.ledgerops.counter.core.designsystem.ParticleStreamOverlay
+import com.ledgerops.counter.core.designsystem.AppIcon
+import com.ledgerops.counter.core.designsystem.AppIconCircleButton
+import com.ledgerops.counter.core.designsystem.AppIcons
+import com.ledgerops.counter.core.designsystem.AppPressScaleBox
+import com.ledgerops.counter.core.designsystem.AppPrimaryButton
+import com.ledgerops.counter.core.designsystem.AppText
+import com.ledgerops.counter.core.designsystem.AppTheme
+import com.ledgerops.counter.core.designsystem.AppTonalPill
+import com.ledgerops.counter.core.designsystem.ThemePreference
+import com.ledgerops.counter.core.designsystem.directionalSlideTransform
+import com.ledgerops.counter.core.designsystem.rememberOneUiCollapseState
+import com.ledgerops.counter.core.designsystem.rememberParticleFlightController
+import com.ledgerops.counter.core.designsystem.rememberAppFeedback
+import com.ledgerops.counter.core.designsystem.appGlassSurface
+import com.ledgerops.counter.core.media.CameraCaptureSheet
+import com.ledgerops.counter.core.security.OwnerLockManager
+import com.ledgerops.counter.ui.bills.BillsScreen
+import com.ledgerops.counter.ui.counter.BarcodeScannerSheet
+import com.ledgerops.counter.ui.counter.CheckoutSheet
+import com.ledgerops.counter.ui.counter.CounterScreen
+import com.ledgerops.counter.ui.counter.LooseWeightSheet
+import com.ledgerops.counter.ui.counter.UnlistedItemSheet
+import com.ledgerops.counter.ui.counter.VariantPickerSheet
+import com.ledgerops.counter.ui.owner.AddEditItemSheet
+import com.ledgerops.counter.ui.owner.AddLedgerPartySheet
+import com.ledgerops.counter.ui.owner.LedgerAdjustSheet
+import com.ledgerops.counter.ui.owner.OwnerVaultScreen
+import com.ledgerops.counter.ui.owner.SnapReturnSheet
+import com.ledgerops.counter.ui.settings.GlassSettingsScreen
+import com.ledgerops.counter.ui.tobuy.SnapToBuySheet
+import com.ledgerops.counter.ui.tobuy.ToBuyScreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private enum class PhotoTarget { TO_BUY, RETURN, ITEM }
+
+@Composable
+fun StoreAppRoot(viewModel: MainViewModel) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    AppTheme(
+        themePreference = state.prefs.theme,
+        language = state.prefs.language,
+    ) {
+        val colors = AppTheme.colors
+        val strings = AppTheme.strings
+        val feedback = rememberAppFeedback(state.prefs.soundEnabled)
+        val layerBackdrop = rememberLayerBackdrop()
+        val flightController = rememberParticleFlightController()
+        val scope = rememberCoroutineScope()
+        val context = LocalContext.current
+        val activity = context as? FragmentActivity
+        val view = LocalView.current
+
+        SideEffect {
+            val window = (context as? Activity)?.window ?: return@SideEffect
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !colors.isDark
+            controller.isAppearanceLightNavigationBars = !colors.isDark
+        }
+
+        var cameraTarget by remember { mutableStateOf<PhotoTarget?>(null) }
+        var galleryTarget by remember { mutableStateOf<PhotoTarget?>(null) }
+
+        val galleryPicker = rememberLauncherForActivityResult(
+            ActivityResultContracts.PickVisualMedia(),
+        ) { uri ->
+            val target = galleryTarget ?: return@rememberLauncherForActivityResult
+            galleryTarget = null
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val path = viewModel.importUriAsWebp(uri)
+                applyCapturedPhoto(target, path, viewModel)
+            }
+        }
+
+        // Auto-clear transient toast
+        LaunchedEffect(state.toastMessage) {
+            if (state.toastMessage != null) {
+                delay(2000)
+                viewModel.clearToast()
+            }
+        }
+
+        val showGlassPlayground = state.activeSheet is ActiveSheet.GlassSettings
+        val hasModalOverlay = (state.activeSheet != null && !showGlassPlayground) || cameraTarget != null
+        val contentScale by animateFloatAsState(
+            targetValue = if (hasModalOverlay) 0.945f else 1f,
+            animationSpec = tween(260),
+            label = "sheetScaleBack",
+        )
+        val contentCorner by animateDpAsState(
+            targetValue = if (hasModalOverlay) 28.dp else 0.dp,
+            animationSpec = tween(260),
+            label = "sheetCornerBack",
+        )
+
+        val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
+        NavigationBackHandler(
+            state = backState,
+            isBackEnabled = showGlassPlayground || state.displayMenuOpen || (!hasModalOverlay && state.activeTab != MainTab.COUNTER),
+            onBackCompleted = {
+                when {
+                    showGlassPlayground -> viewModel.dismissSheet()
+                    state.displayMenuOpen -> viewModel.toggleDisplayMenu(false)
+                    state.activeTab != MainTab.COUNTER -> viewModel.selectTab(MainTab.COUNTER)
+                }
+            },
+        )
+
+        val collapseState = rememberOneUiCollapseState()
+        LaunchedEffect(state.activeTab, showGlassPlayground) {
+            collapseState.reset()
+        }
+
+        val headerTitle = when (state.activeTab) {
+            MainTab.COUNTER -> strings.storeName
+            MainTab.TO_BUY -> strings.toBuyTitle
+            MainTab.BILLS -> strings.billsTitle
+            MainTab.OWNER -> strings.ownerVaultTitle
+        }
+        val headerSubtitle = when (state.activeTab) {
+            MainTab.COUNTER -> ""
+            MainTab.TO_BUY -> strings.toBuySub
+            MainTab.BILLS -> strings.billsSub
+            MainTab.OWNER -> if (state.ownerUnlocked) strings.ownerVaultSub else ""
+        }
+
+        val dockVisible = state.activeTab == MainTab.COUNTER &&
+            !showGlassPlayground &&
+            !hasModalOverlay &&
+            (state.basket.isNotEmpty() || flightController.hasActiveReverseBursts || flightController.pendingDrainRs > 0)
+
+        // Bottom content clearance keeps grid items scrollable past floating glass bar (+ checkout capsule if active)
+        val bottomInsetClearance = if (dockVisible) 182.dp else 112.dp
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = contentScale
+                        scaleY = contentScale
+                        alpha = if (hasModalOverlay) 0.72f else 1f
+                    }
+                    .clip(RoundedCornerShape(contentCorner))
+                    .background(colors.background),
+            ) {
+                // Everything inside this box is sampled cleanly by the Convx LiquidBottomTabs shader!
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .layerBackdrop(layerBackdrop),
+                ) {
+                    OneUiCollapsingScaffold(
+                        title = headerTitle,
+                        subtitle = headerSubtitle,
+                        collapseState = collapseState,
+                        actions = {
+                            if (state.activeTab == MainTab.COUNTER && (state.basket.isNotEmpty() || state.heldBaskets.isNotEmpty())) {
+                                AppIconCircleButton(
+                                    icon = AppIcons.Hold,
+                                    contentDescription = strings.hold,
+                                    badgeCount = state.heldBaskets.size,
+                                    onClick = {
+                                        if (state.basket.isNotEmpty()) {
+                                            feedback.confirm()
+                                            flightController.clearImmediate()
+                                            viewModel.parkCurrentBasket()
+                                        } else {
+                                            feedback.tap()
+                                            viewModel.selectTab(MainTab.BILLS)
+                                        }
+                                    },
+                                )
+                            }
+
+                            if (state.ownerUnlocked && state.activeTab == MainTab.OWNER) {
+                                AppIconCircleButton(
+                                    icon = AppIcons.Lock,
+                                    contentDescription = strings.lockShort,
+                                    onClick = {
+                                        feedback.tap()
+                                        viewModel.lockOwnerVault()
+                                    },
+                                )
+                            }
+
+                            // Temporary Top Bar button for live Liquid Glass Playground tuning
+                            AppIconCircleButton(
+                                icon = AppIcons.Droplet,
+                                contentDescription = strings.glassTitle,
+                                active = showGlassPlayground,
+                                onClick = {
+                                    feedback.tap()
+                                    if (showGlassPlayground) {
+                                        viewModel.dismissSheet()
+                                    } else {
+                                        viewModel.openGlassSettings()
+                                    }
+                                },
+                            )
+
+                            AppIconCircleButton(
+                                icon = AppIcons.Sliders,
+                                contentDescription = strings.displayPrefs,
+                                active = state.displayMenuOpen,
+                                onClick = {
+                                    feedback.tap()
+                                    viewModel.toggleDisplayMenu()
+                                },
+                            )
+                        },
+                    ) { topInsetPadding ->
+                        AnimatedContent(
+                            targetState = state.activeTab,
+                            transitionSpec = {
+                                directionalSlideTransform<MainTab>(
+                                    isForward = targetState.ordinal >= initialState.ordinal,
+                                    offsetFraction = 5,
+                                )
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                            label = "mainPageSlide",
+                        ) { tab ->
+                            when (tab) {
+                                MainTab.COUNTER -> CounterScreen(
+                                    topInsetPadding = topInsetPadding,
+                                    bottomInsetPadding = bottomInsetClearance,
+                                    shelves = state.shelves,
+                                    allItems = state.items,
+                                    basket = state.basket,
+                                    searchQuery = state.searchQuery,
+                                    selectedShelfId = state.selectedShelfId,
+                                    language = state.prefs.language,
+                                    flightController = flightController,
+                                    onSearchChange = viewModel::setSearchQuery,
+                                    onSelectShelf = { id ->
+                                        feedback.tap()
+                                        viewModel.selectShelf(id)
+                                    },
+                                    onTapItem = { entry, anchorKey ->
+                                        feedback.tap()
+                                        if (entry.item.pricingType == PricingType.SINGLE) {
+                                            flightController.launchForward(anchorKey, entry.item.sellingPrice)
+                                        }
+                                        viewModel.onItemTapped(entry)
+                                    },
+                                    onDecrementItem = { entry, anchorKey ->
+                                        feedback.undo()
+                                        val lastUnitPrice = state.basket.lastOrNull { it.itemId == entry.item.id }?.unitPrice
+                                            ?: entry.item.sellingPrice
+                                        flightController.launchReverse(anchorKey, lastUnitPrice)
+                                        viewModel.decrementItem(entry.item.id)
+                                    },
+                                    onOpenUnlisted = {
+                                        feedback.tap()
+                                        viewModel.openUnlistedSheet()
+                                    },
+                                    onOpenBarcodeScanner = {
+                                        feedback.tap()
+                                        viewModel.openBarcodeScanner(forItemEditor = false)
+                                    },
+                                )
+
+                                MainTab.TO_BUY -> ToBuyScreen(
+                                    topInsetPadding = topInsetPadding,
+                                    bottomInsetPadding = bottomInsetClearance,
+                                    state = state,
+                                    onSelectFilter = {
+                                        feedback.tap()
+                                        viewModel.setToBuyFilter(it)
+                                    },
+                                    onOpenSnap = {
+                                        feedback.tap()
+                                        viewModel.openSnapToBuy()
+                                    },
+                                    onToggleBought = { item ->
+                                        if (!item.bought) feedback.confirm() else feedback.tap()
+                                        viewModel.toggleToBuyBought(item)
+                                    },
+                                )
+
+                                MainTab.BILLS -> BillsScreen(
+                                    topInsetPadding = topInsetPadding,
+                                    bottomInsetPadding = bottomInsetClearance,
+                                    state = state,
+                                    onResumeHeld = { held ->
+                                        feedback.confirm()
+                                        flightController.clearImmediate()
+                                        viewModel.resumeHeldBasket(held)
+                                    },
+                                )
+
+                                MainTab.OWNER -> OwnerVaultScreen(
+                                    topInsetPadding = topInsetPadding,
+                                    bottomInsetPadding = bottomInsetClearance,
+                                    state = state,
+                                    onRequestBiometricUnlock = {
+                                        feedback.tap()
+                                        if (activity != null) {
+                                            OwnerLockManager.promptUnlock(
+                                                activity = activity,
+                                                title = strings.ownerVaultTitle,
+                                                subtitle = strings.ownerVaultSub,
+                                                onUnlocked = {
+                                                    feedback.confirm()
+                                                    viewModel.unlockOwnerBiometric()
+                                                },
+                                                onFallbackToPin = { viewModel.togglePinPad(true) },
+                                            )
+                                        } else {
+                                            viewModel.togglePinPad(true)
+                                        }
+                                    },
+                                    onTogglePinPad = {
+                                        feedback.tap()
+                                        viewModel.togglePinPad(it)
+                                    },
+                                    onPinKey = { k ->
+                                        val unlocked = viewModel.onPinKey(k)
+                                        if (unlocked) feedback.confirm() else feedback.tap()
+                                    },
+                                    onSelectSubTab = {
+                                        feedback.tap()
+                                        viewModel.selectOwnerSubTab(it)
+                                    },
+                                    onOpenSnapReturn = {
+                                        feedback.tap()
+                                        viewModel.openSnapReturn()
+                                    },
+                                    onToggleReturnCredited = { ret ->
+                                        if (!ret.credited) feedback.confirm() else feedback.tap()
+                                        viewModel.toggleReturnCredited(ret)
+                                    },
+                                    onOpenAddCreditor = {
+                                        feedback.tap()
+                                        viewModel.openAddCreditor()
+                                    },
+                                    onOpenAddCustomer = {
+                                        feedback.tap()
+                                        viewModel.openAddCustomer()
+                                    },
+                                    onOpenLedgerAdjust = { isSup, id, name, bal ->
+                                        feedback.tap()
+                                        viewModel.openLedgerAdjust(isSup, id, name, bal)
+                                    },
+                                    onOpenAddEditItem = { iw ->
+                                        feedback.tap()
+                                        viewModel.openAddEditItem(iw)
+                                    },
+                                    onAddShelf = { name ->
+                                        feedback.confirm()
+                                        viewModel.addShelf(name)
+                                    },
+                                    onMoveShelf = { idx, delta ->
+                                        feedback.tap()
+                                        viewModel.moveShelf(idx, delta)
+                                    },
+                                    onSetTheme = {
+                                        feedback.tap()
+                                        viewModel.setTheme(it)
+                                    },
+                                    onSetLanguage = {
+                                        feedback.tap()
+                                        viewModel.setLanguage(it)
+                                    },
+                                    onSetSound = {
+                                        feedback.tap()
+                                        viewModel.setSoundEnabled(it)
+                                    },
+                                    onOpenGlassSettings = {
+                                        feedback.tap()
+                                        viewModel.openGlassSettings()
+                                    },
+                                    onChangePin = {
+                                        feedback.confirm()
+                                        viewModel.updateOwnerPin(it)
+                                    },
+                                    onSaveSyncConfig = { code, url, key ->
+                                        feedback.confirm()
+                                        viewModel.updateSyncConfig(code, url, key)
+                                    },
+                                    onSyncNow = {
+                                        feedback.tap()
+                                        viewModel.syncNow()
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    // Full-screen Liquid Glass Settings Overlay (kept inside layerBackdrop so live bar below refracts it!)
+                    AnimatedVisibility(
+                        visible = showGlassPlayground,
+                        enter = slideInVertically(tween(260)) { it / 8 } + fadeIn(tween(200)),
+                        exit = slideOutVertically(tween(220)) { it / 8 } + fadeOut(tween(160)),
+                    ) {
+                        GlassSettingsScreen(
+                            config = state.prefs.glassConfig,
+                            themePreference = state.prefs.theme,
+                            onUpdateConfig = viewModel::updateGlassConfig,
+                            onResetConfig = viewModel::resetGlassConfig,
+                            onSetTheme = viewModel::setTheme,
+                            onClose = viewModel::dismissSheet,
+                        )
+                    }
+                }
+
+                // Bottom Chrome Stack: Snug Docked Checkout Capsule (8.dp gap) + Convx Liquid Glass Floating Nav Bar
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 22.dp)
+                        .padding(bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AnimatedVisibility(
+                        visible = dockVisible,
+                        enter = slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(180)),
+                        exit = slideOutVertically(tween(220)) { it / 2 } + fadeOut(tween(160)),
+                    ) {
+                        val displayedTotal = (state.basketTotal - flightController.pendingFlyRs + flightController.pendingDrainRs)
+                            .coerceAtLeast(0)
+                        val itemCountLabel = if (state.basketCount == 1) {
+                            "1 ${strings.itemSingular}"
+                        } else {
+                            "${state.basketCount} ${strings.itemPlural}"
+                        }
+                        Row(
+                            modifier = flightController.modifierForDock()
+                                .fillMaxWidth()
+                                .height(62.dp)
+                                .graphicsLayer {
+                                    translationY = flightController.dockSpringY
+                                    scaleX = flightController.dockSpringScale
+                                    scaleY = flightController.dockSpringScale
+                                }
+                                .appGlassSurface(shape = CircleShape, elevated = true)
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AppText(
+                                    text = "₹$displayedTotal",
+                                    style = AppTheme.typography.priceLarge.copy(fontSize = 23.sp),
+                                    color = colors.price,
+                                )
+                                AppText(
+                                    text = itemCountLabel,
+                                    style = AppTheme.typography.label,
+                                    color = colors.inkMuted,
+                                )
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (state.canUndo) {
+                                    AppPressScaleBox(
+                                        onClick = {
+                                            feedback.undo()
+                                            flightController.clearImmediate()
+                                            viewModel.undoBasket()
+                                        },
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .appGlassSurface(shape = CircleShape, fillColor = colors.surfaceSubtle),
+                                    ) {
+                                        AppIcon(imageVector = AppIcons.Undo, tint = colors.ink, size = 16.dp)
+                                    }
+                                }
+                                AppPrimaryButton(
+                                    text = strings.checkout,
+                                    icon = AppIcons.ArrowRight,
+                                    onClick = {
+                                        feedback.tap()
+                                        viewModel.openCheckout()
+                                    },
+                                    height = 42.dp,
+                                )
+                            }
+                        }
+                    }
+
+                    // Convx Liquid Glass Floating Capsule Navigation Bar (Clear Glass, Physics Puck, No Chromatic Dispersion by default)
+                    val navItems = listOf(
+                        Triple(MainTab.COUNTER, strings.navCounter, AppIcons.CounterGrid),
+                        Triple(MainTab.TO_BUY, strings.navToBuy, AppIcons.Camera),
+                        Triple(MainTab.BILLS, strings.navBills, AppIcons.Receipt),
+                        Triple(MainTab.OWNER, strings.navOwner, AppIcons.Lock),
+                    )
+                    val selectedIndex = MainTab.entries.indexOf(state.activeTab).coerceIn(0, navItems.lastIndex)
+
+                    LiquidBottomTabs(
+                        selectedTabIndex = { selectedIndex },
+                        onTabSelected = { idx ->
+                            val picked = MainTab.entries.getOrNull(idx) ?: return@LiquidBottomTabs
+                            if (picked != state.activeTab) {
+                                feedback.tap()
+                                viewModel.selectTab(picked)
+                            }
+                        },
+                        backdrop = layerBackdrop,
+                        tabsCount = navItems.size,
+                        isDark = colors.isDark,
+                        activeTint = colors.ink,
+                        config = state.prefs.glassConfig,
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 62.dp,
+                    ) {
+                        navItems.forEach { (tab, label, icon) ->
+                            val selected = state.activeTab == tab
+                            val tint = if (selected) colors.ink else colors.inkMuted
+                            val pendingToBuy = if (tab == MainTab.TO_BUY) state.toBuyNotes.count { !it.bought } else 0
+                            val heldBills = if (tab == MainTab.BILLS) state.heldBaskets.size else 0
+                            val badge = pendingToBuy + heldBills
+
+                            LiquidBottomTab(
+                                onClick = {
+                                    if (state.activeTab != tab) {
+                                        feedback.tap()
+                                        viewModel.selectTab(tab)
+                                    }
+                                },
+                            ) {
+                                Box {
+                                    AppIcon(
+                                        imageVector = icon,
+                                        tint = tint,
+                                        size = 19.dp,
+                                    )
+                                    if (badge > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .offset(x = 6.dp, y = (-3).dp)
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(colors.secondary),
+                                        )
+                                    }
+                                }
+                                AppText(
+                                    text = label,
+                                    style = AppTheme.typography.tab.copy(
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    ),
+                                    color = tint,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 360 Pure White Micro-Particle Forward + Reverse Animation Canvas Layer
+                ParticleStreamOverlay(
+                    controller = flightController,
+                    isDark = colors.isDark,
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                // Display Popover (Auto/Light/Dark + English/Punjabi)
+                if (state.displayMenuOpen) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { viewModel.toggleDisplayMenu(false) },
+                            ),
+                    ) {
+                        val popShape = RoundedCornerShape(22.dp)
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .statusBarsPadding()
+                                .padding(top = 60.dp, end = 22.dp)
+                                .width(248.dp)
+                                .appGlassSurface(shape = popShape, elevated = true)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = {},
+                                )
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            AppText(text = strings.displayPrefs, style = AppTheme.typography.label, color = colors.inkMuted)
+                            GlidingSegmentedTabs(
+                                items = listOf(
+                                    ThemePreference.SYSTEM to strings.themeSystem,
+                                    ThemePreference.LIGHT to strings.themeLight,
+                                    ThemePreference.DARK to strings.themeDark,
+                                ),
+                                selected = state.prefs.theme,
+                                onSelect = { pref ->
+                                    feedback.tap()
+                                    viewModel.setTheme(pref)
+                                },
+                            )
+                            GlidingSegmentedTabs(
+                                items = listOf(
+                                    AppLanguage.EN to strings.langEnglish,
+                                    AppLanguage.PA to strings.langPunjabi,
+                                ),
+                                selected = state.prefs.language,
+                                onSelect = { lang ->
+                                    feedback.tap()
+                                    viewModel.setLanguage(lang)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Toast Notification Pill
+            AnimatedVisibility(
+                visible = state.toastMessage != null,
+                enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it },
+                exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { -it },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .appGlassSurface(shape = CircleShape, fillColor = colors.primary)
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                ) {
+                    AppText(
+                        text = state.toastMessage.orEmpty(),
+                        style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.primaryInk,
+                    )
+                }
+            }
+
+            // Modal Bottom Sheets
+            VariantPickerSheet(
+                sheet = state.activeSheet as? ActiveSheet.VariantPicker,
+                onSelectLine = { line ->
+                    feedback.tap()
+                    flightController.launchForward(line.itemId?.let { "card_$it" } ?: "card_fallback", line.unitPrice * line.qty)
+                    viewModel.addLine(line)
+                },
+                onDismiss = viewModel::dismissSheet,
+            )
+
+            LooseWeightSheet(
+                sheet = state.activeSheet as? ActiveSheet.LooseWeightPicker,
+                onSelectLine = { line ->
+                    feedback.tap()
+                    flightController.launchForward(line.itemId?.let { "card_$it" } ?: "card_fallback", line.unitPrice * line.qty)
+                    viewModel.addLine(line)
+                },
+                onDismiss = viewModel::dismissSheet,
+            )
+
+            UnlistedItemSheet(
+                visible = state.activeSheet is ActiveSheet.UnlistedItem,
+                onAddUnlisted = { line ->
+                    feedback.tap()
+                    flightController.launchForward("unlisted", line.unitPrice * line.qty)
+                    viewModel.addLine(line)
+                },
+                onDismiss = viewModel::dismissSheet,
+            )
+
+            CheckoutSheet(
+                sheet = state.activeSheet as? ActiveSheet.Checkout,
+                basket = state.basket,
+                basketTotal = state.basketTotal,
+                customers = state.customers,
+                onUpdateSheet = { transform ->
+                    feedback.tap()
+                    viewModel.updateCheckoutSheet(transform)
+                },
+                onAdjustBasketLine = { key, delta ->
+                    if (delta > 0) feedback.tap() else feedback.undo()
+                    viewModel.adjustBasketLine(key, delta)
+                },
+                onOpenAddCustomer = {
+                    feedback.tap()
+                    viewModel.openAddCustomer()
+                },
+                onConfirmSale = {
+                    feedback.confirm()
+                    viewModel.completeSale()
+                },
+                onDoneReset = {
+                    feedback.tap()
+                    flightController.clearImmediate()
+                    viewModel.finishSaleAndClearBasket()
+                },
+                onDismiss = viewModel::dismissSheet,
+            )
+
+            BarcodeScannerSheet(
+                visible = state.activeSheet is ActiveSheet.BarcodeScanner,
+                onBarcodeDetected = { code ->
+                    feedback.confirm()
+                    val forEditor = (state.activeSheet as? ActiveSheet.BarcodeScanner)?.forItemEditor == true
+                    viewModel.onBarcodeDetected(code, forEditor)
+                },
+                onDismiss = viewModel::dismissSheet,
+            )
+
+            SnapToBuySheet(
+                sheet = state.activeSheet as? ActiveSheet.SnapToBuy,
+                onUpdate = viewModel::updateSnapToBuy,
+                onTakePhoto = { cameraTarget = PhotoTarget.TO_BUY },
+                onPickGallery = {
+                    galleryTarget = PhotoTarget.TO_BUY
+                    galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onSave = { path, label, tag ->
+                    feedback.confirm()
+                    viewModel.saveToBuyNote(path, label, tag)
+                },
+                onDismiss = viewModel::dismissSheet,
+            )
+
+            SnapReturnSheet(
+                sheet = state.activeSheet as? ActiveSheet.SnapReturn,
+                onUpdate = viewModel::updateSnapReturn,
+                onTakePhoto = { cameraTarget = PhotoTarget.RETURN },
+                onPickGallery = {
+                    galleryTarget = PhotoTarget.RETURN
+                    galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onSave = { path, label, supplier, reason, value ->
+                    feedback.confirm()
+                    viewModel.saveStockReturn(path, label, supplier, reason, value)
+                },
+                onDismiss = viewModel::dismissSheet,
+            )
+
+            AddEditItemSheet(
+                sheet = state.activeSheet as? ActiveSheet.AddEditItem,
+                shelves = state.shelves,
+                language = state.prefs.language,
+                onTakePhoto = { cameraTarget = PhotoTarget.ITEM },
+                onPickGallery = {
+                    galleryTarget = PhotoTarget.ITEM
+                    galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onScanBarcode = { viewModel.openBarcodeScanner(forItemEditor = true) },
+                onSave = { id, photo, name, alt, shelfId, fav, barcode, pricing, price, cost, unit, variants ->
+                    feedback.confirm()
+                    viewModel.saveItem(id, photo, name, alt, shelfId, fav, barcode, pricing, price, cost, unit, variants)
+                },
+                onDeleteItem = { itemId ->
+                    feedback.undo()
+                    viewModel.removeItem(itemId)
+                },
+                onDismiss = viewModel::dismissSheet,
+            )
+
+            AddLedgerPartySheet(
+                visible = state.activeSheet is ActiveSheet.AddCreditor,
+                title = strings.addSupplier,
+                nameHint = strings.supplierPlaceholder,
+                onSave = { name, note, bal ->
+                    feedback.confirm()
+                    viewModel.saveCreditor(name, note, bal)
+                },
+                onDismiss = viewModel::dismissSheet,
+            )
+
+            AddLedgerPartySheet(
+                visible = state.activeSheet is ActiveSheet.AddCustomer,
+                title = strings.addCustomer,
+                nameHint = "Customer Name",
+                onSave = { name, note, bal ->
+                    feedback.confirm()
+                    viewModel.saveCustomer(name, note, bal)
+                },
+                onDismiss = viewModel::dismissSheet,
+            )
+
+            LedgerAdjustSheet(
+                sheet = state.activeSheet as? ActiveSheet.LedgerAdjust,
+                onConfirm = { isSup, id, amt ->
+                    feedback.confirm()
+                    if (isSup) viewModel.payCreditor(id, amt) else viewModel.collectFromCustomer(id, amt)
+                },
+                onDismiss = viewModel::dismissSheet,
+            )
+
+            CameraCaptureSheet(
+                visible = cameraTarget != null,
+                cacheDir = viewModel.photoStorage.cameraCacheDir,
+                onPhotoCapturedFile = { file ->
+                    val target = cameraTarget ?: return@CameraCaptureSheet
+                    cameraTarget = null
+                    scope.launch {
+                        val savedPath = viewModel.importCameraFileAsWebp(file)
+                        feedback.confirm()
+                        applyCapturedPhoto(target, savedPath, viewModel)
+                    }
+                },
+                onPickFromGallery = {
+                    val target = cameraTarget
+                    cameraTarget = null
+                    if (target != null) {
+                        galleryTarget = target
+                        galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                },
+                onDismiss = { cameraTarget = null },
+            )
+        }
+    }
+}
+
+private fun applyCapturedPhoto(target: PhotoTarget, savedPath: String, viewModel: MainViewModel) {
+    when (target) {
+        PhotoTarget.TO_BUY -> viewModel.updateSnapToBuy { it.copy(photoPath = savedPath) }
+        PhotoTarget.RETURN -> viewModel.updateSnapReturn { it.copy(photoPath = savedPath) }
+        PhotoTarget.ITEM -> viewModel.updateAddEditItemPhoto(savedPath)
+    }
+}

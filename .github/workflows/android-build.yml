@@ -1,4 +1,4 @@
-name: Build Chahal RCM Store APKs
+name: Build Counter APKs
 
 on:
   push:
@@ -39,13 +39,13 @@ jobs:
       - name: Upload Dev Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: chahal-rcm-dev-debug-apk
+          name: counter-dev-debug-apk
           path: app/build/outputs/apk/dev/debug/*.apk
 
       - name: Upload Prod Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: chahal-rcm-prod-debug-apk
+          name: counter-prod-debug-apk
           path: app/build/outputs/apk/prod/debug/*.apk
 
       - name: Publish GitHub Release
@@ -53,16 +53,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p release-apks
-          cp app/build/outputs/apk/dev/debug/*.apk release-apks/chahal-rcm-dev-debug.apk
-          cp app/build/outputs/apk/prod/debug/*.apk release-apks/chahal-rcm-prod-debug.apk
+          cp app/build/outputs/apk/dev/debug/*.apk release-apks/counter-dev-debug.apk
+          cp app/build/outputs/apk/prod/debug/*.apk release-apks/counter-prod-debug.apk
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
-            TITLE="Chahal RCM Store ${TAG}"
+            TITLE="Counter ${TAG}"
           else
             TAG="v1.0.0-b${GITHUB_RUN_NUMBER}"
-            TITLE="Chahal RCM Store v1.0.0 (Build ${GITHUB_RUN_NUMBER} • ${GITHUB_SHA::7})"
+            TITLE="Counter v1.0.0 (Build ${GITHUB_RUN_NUMBER} • ${GITHUB_SHA::7})"
           fi
           gh release create "$TAG" release-apks/*.apk \
             --title "$TITLE" \
-            --notes "Automated build from commit \`${GITHUB_SHA::7}\` (\`testDevDebugUnitTest\` passed). Install \`chahal-rcm-dev-debug.apk\` (**RCM Dev**) or \`chahal-rcm-prod-debug.apk\` (**Chahal RCM Store**)." \
+            --notes "Automated build from commit \`${GITHUB_SHA::7}\` (\`testDevDebugUnitTest\` passed). Install \`counter-dev-debug.apk\` (**Counter Dev**) or \`counter-prod-debug.apk\` (**Counter**)." \
             --latest

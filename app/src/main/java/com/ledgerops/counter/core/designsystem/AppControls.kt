@@ -1,0 +1,820 @@
+package com.ledgerops.counter.core.designsystem
+
+import android.view.SoundEffectConstants
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/** Specular black-glass card / pill surface styling matching Domchat dark aesthetic & crisp light surface. */
+@Composable
+fun Modifier.appGlassSurface(
+    shape: Shape,
+    elevated: Boolean = false,
+    fillColor: Color? = null,
+    borderWidth: Dp = 0.65.dp,
+): Modifier {
+    val colors = AppTheme.colors
+    val bg = fillColor ?: if (elevated) colors.surfaceElevated else colors.surface
+    val borderBrush = Brush.verticalGradient(
+        0.0f to colors.specularTop,
+        0.45f to colors.specularMid,
+        1.0f to colors.specularBottom,
+    )
+    return this
+        .clip(shape)
+        .background(bg)
+        .border(width = borderWidth, brush = borderBrush, shape = shape)
+}
+
+@Composable
+fun AppText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = AppTheme.typography.body,
+    color: Color = AppTheme.colors.ink,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+    textAlign: TextAlign = TextAlign.Unspecified,
+) {
+    BasicText(
+        text = text,
+        modifier = modifier,
+        style = style.copy(color = color, textAlign = textAlign),
+        maxLines = maxLines,
+        overflow = overflow,
+    )
+}
+
+@Composable
+fun AppIcon(
+    imageVector: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    contentDescription: String? = null,
+) {
+    androidx.compose.foundation.Image(
+        imageVector = imageVector,
+        contentDescription = contentDescription,
+        colorFilter = ColorFilter.tint(tint),
+        modifier = modifier.size(size),
+    )
+}
+
+@Composable
+fun AppPressScaleBox(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    scaleOnPress: Float = 0.965f,
+    contentAlignment: Alignment = Alignment.Center,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val view = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) scaleOnPress else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        label = "pressScale",
+    )
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = {
+                    view.playSoundEffect(SoundEffectConstants.CLICK)
+                    onClick()
+                },
+            ),
+        contentAlignment = contentAlignment,
+        content = content,
+    )
+}
+
+/** Primary CTA button: pure White (#FFFFFF) in Dark mode, obsidian (#090A0D) in Light mode. */
+@Composable
+fun AppPrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    height: Dp = 52.dp,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
+) {
+    val colors = AppTheme.colors
+    val bg = containerColor ?: colors.primary
+    val fg = contentColor ?: colors.primaryInk
+    val shape = CircleShape
+    AppPressScaleBox(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier
+            .height(height)
+            .clip(shape)
+            .background(if (enabled) bg else colors.surfaceSubtle)
+            .border(
+                width = 0.6.dp,
+                color = if (enabled) Color.Transparent else colors.cardBorder,
+                shape = shape,
+            )
+            .padding(horizontal = 20.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (icon != null) {
+                AppIcon(imageVector = icon, tint = if (enabled) fg else colors.inkMuted, size = 18.dp)
+            }
+            AppText(
+                text = text,
+                style = AppTheme.typography.button,
+                color = if (enabled) fg else colors.inkMuted,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+fun AppTonalPill(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
+    badgeCount: Int = 0,
+    enabled: Boolean = true,
+) {
+    val colors = AppTheme.colors
+    val shape = CircleShape
+    val bg = containerColor ?: colors.surfaceSubtle
+    val fg = contentColor ?: colors.ink
+    AppPressScaleBox(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier
+            .height(40.dp)
+            .appGlassSurface(shape = shape, fillColor = bg)
+            .padding(horizontal = 14.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (icon != null) {
+                AppIcon(imageVector = icon, tint = fg, size = 16.dp)
+            }
+            AppText(
+                text = text,
+                style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                color = fg,
+                maxLines = 1,
+            )
+            if (badgeCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(colors.secondary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppText(
+                        text = badgeCount.toString(),
+                        style = AppTheme.typography.label.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                        color = colors.secondaryInk,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AppIconCircleButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    badgeCount: Int = 0,
+    active: Boolean = false,
+) {
+    val colors = AppTheme.colors
+    Box(modifier = modifier) {
+        AppPressScaleBox(
+            onClick = onClick,
+            modifier = Modifier
+                .size(40.dp)
+                .appGlassSurface(
+                    shape = CircleShape,
+                    fillColor = if (active) colors.primarySoft else colors.surfaceSubtle,
+                ),
+        ) {
+            AppIcon(
+                imageVector = icon,
+                tint = if (active) colors.primary else colors.ink,
+                size = 18.dp,
+                contentDescription = contentDescription,
+            )
+        }
+        if (badgeCount > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 2.dp, y = (-2).dp)
+                    .size(17.dp)
+                    .clip(CircleShape)
+                    .background(colors.secondary),
+                contentAlignment = Alignment.Center,
+            ) {
+                AppText(
+                    text = badgeCount.toString(),
+                    style = AppTheme.typography.label.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                    color = colors.secondaryInk,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AppBadge(
+    text: String,
+    color: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(color)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        AppText(
+            text = text,
+            style = AppTheme.typography.label.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+            color = textColor,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+fun AppTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    singleLine: Boolean = true,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    val colors = AppTheme.colors
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 50.dp)
+            .appGlassSurface(shape = shape, fillColor = colors.surfaceSubtle)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (leadingIcon != null) {
+            AppIcon(imageVector = leadingIcon, tint = colors.inkMuted, size = 18.dp)
+        }
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) {
+                AppText(
+                    text = placeholder,
+                    style = AppTheme.typography.body,
+                    color = colors.inkMuted,
+                    maxLines = 1,
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = singleLine,
+                textStyle = AppTheme.typography.body.copy(color = colors.ink),
+                cursorBrush = SolidColor(colors.primary),
+                keyboardOptions = keyboardOptions,
+                keyboardActions = keyboardActions,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (trailing != null) {
+            trailing()
+        }
+    }
+}
+
+/** Smooth spring-sliding segmented pill control for Weight/Rupee, Packaged/Loose, Single/Sizes, Owner tabs, etc. */
+@Composable
+fun <T> GlidingSegmentedTabs(
+    items: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AppTheme.colors
+    val selectedIndex = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val count = items.size.coerceAtLeast(1)
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+        label = "segPill",
+    )
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .appGlassSurface(shape = RoundedCornerShape(14.dp), fillColor = colors.surfaceSubtle)
+            .padding(4.dp),
+    ) {
+        val segWidth = maxWidth / count
+        Box(
+            modifier = Modifier
+                .offset(x = segWidth * animatedIndex)
+                .width(segWidth)
+                .height(36.dp)
+                .appGlassSurface(
+                    shape = RoundedCornerShape(10.dp),
+                    fillColor = if (colors.isDark) Color(0xFF1A1A22) else Color.White,
+                ),
+        )
+        Row(modifier = Modifier.fillMaxSize()) {
+            items.forEach { (key, label) ->
+                val active = key == selected
+                AppPressScaleBox(
+                    onClick = { onSelect(key) },
+                    scaleOnPress = 0.97f,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp),
+                ) {
+                    AppText(
+                        text = label,
+                        style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (active) colors.ink else colors.inkMuted,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Directional Apple-style horizontal slide transition for switching pages, categories, and inner tabs. */
+fun <T> directionalSlideTransform(
+    isForward: Boolean,
+    offsetFraction: Int = 5,
+): ContentTransform {
+    val dir = if (isForward) 1 else -1
+    val enterSlide = spring<IntOffset>(dampingRatio = 0.88f, stiffness = 360f)
+    val exitSlide = spring<IntOffset>(dampingRatio = 0.92f, stiffness = 400f)
+    return (
+        slideInHorizontally(animationSpec = enterSlide) { w -> (w / offsetFraction) * dir } +
+            fadeIn(animationSpec = tween(220))
+        ).togetherWith(
+        slideOutHorizontally(animationSpec = exitSlide) { w -> -(w / offsetFraction) * dir } +
+            fadeOut(animationSpec = tween(160)),
+    )
+}
+
+@Composable
+fun <T : Enum<T>> DirectionalTabContent(
+    targetState: T,
+    modifier: Modifier = Modifier,
+    content: @Composable (T) -> Unit,
+) {
+    AnimatedContent(
+        targetState = targetState,
+        modifier = modifier,
+        transitionSpec = {
+            directionalSlideTransform<T>(isForward = targetState.ordinal >= initialState.ordinal, offsetFraction = 4)
+        },
+        label = "tabSlide",
+    ) { state ->
+        content(state)
+    }
+}
+
+@Stable
+class OneUiScrollCollapseState(
+    private val maxCollapsePx: Float,
+) {
+    var offsetPx by mutableFloatStateOf(0f)
+        internal set
+
+    val fraction: Float
+        get() = if (maxCollapsePx <= 0f) 0f else (offsetPx / maxCollapsePx).coerceIn(0f, 1f)
+
+    fun reset() {
+        offsetPx = 0f
+    }
+
+    val nestedScrollConnection = object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            val delta = available.y
+            // Dragging finger UP (delta < 0) collapses header first
+            if (delta < 0f && offsetPx < maxCollapsePx) {
+                val old = offsetPx
+                offsetPx = (offsetPx - delta).coerceIn(0f, maxCollapsePx)
+                val consumed = -(offsetPx - old)
+                return Offset(0f, consumed)
+            }
+            return Offset.Zero
+        }
+
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            val delta = available.y
+            // Dragging finger DOWN after child reached top expands header smoothly back
+            if (delta > 0f && offsetPx > 0f) {
+                val old = offsetPx
+                offsetPx = (offsetPx - delta).coerceIn(0f, maxCollapsePx)
+                val used = old - offsetPx
+                return Offset(0f, used)
+            }
+            return Offset.Zero
+        }
+    }
+}
+
+@Composable
+fun rememberOneUiCollapseState(collapseRangeDp: Dp = 148.dp): OneUiScrollCollapseState {
+    val maxPx = with(LocalDensity.current) { collapseRangeDp.toPx() }
+    return remember(maxPx) { OneUiScrollCollapseState(maxPx) }
+}
+
+/**
+ * Domchat OneUI Collapsing Centered Header:
+ * - Centered large Geist Serif title + optional clean subtitle
+ * - Smooth 1:1 scroll collapse into compact top-left/centered top bar with 54.dp optical gradient fade edge
+ * - Top-right utility circle buttons (Hold, Lock, Glass Playground, Display).
+ */
+@Composable
+fun OneUiCollapsingScaffold(
+    title: String,
+    subtitle: String = "",
+    collapseState: OneUiScrollCollapseState,
+    actions: @Composable RowScope.() -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable (topInsetPadding: Dp) -> Unit,
+) {
+    val colors = AppTheme.colors
+    val density = LocalDensity.current
+    val statusTopDp = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
+    val expandedHeightDp = 212.dp
+    val compactHeightDp = 56.dp
+    val totalTravelDp = expandedHeightDp - compactHeightDp
+
+    val f = collapseState.fraction
+    val currentHeightDp = expandedHeightDp - totalTravelDp * f
+    val expandedAlpha = (1f - (f / 0.50f)).coerceIn(0f, 1f)
+    val collapsedAlpha = ((f - 0.68f) / 0.32f).coerceIn(0f, 1f)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .nestedScroll(collapseState.nestedScrollConnection),
+    ) {
+        // Scrollable screen body
+        content(statusTopDp + currentHeightDp)
+
+        // Optical gradient fade beneath header (Domchat fadeHeight pattern)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(statusTopDp + currentHeightDp + 52.dp)
+                .drawBehind {
+                    val headerPx = with(density) { (statusTopDp + currentHeightDp).toPx() }
+                    val stop = (headerPx / size.height).coerceIn(0.1f, 0.85f)
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.0f to colors.background,
+                            stop to colors.background,
+                            (stop + (1f - stop) * 0.55f) to colors.background.copy(alpha = 0.72f),
+                            1.0f to Color.Transparent,
+                        ),
+                    )
+                },
+        )
+
+        // Expanded OneUI centered display block
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .height(currentHeightDp)
+                .padding(horizontal = 22.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(top = 18.dp)
+                    .graphicsLayer {
+                        alpha = expandedAlpha
+                        translationY = -24.dp.toPx() * f
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                AppText(
+                    text = title,
+                    style = AppTheme.typography.displayHero,
+                    color = colors.ink,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                )
+                if (subtitle.isNotBlank()) {
+                    AppText(
+                        text = subtitle,
+                        style = AppTheme.typography.body,
+                        color = colors.inkMuted,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                    )
+                }
+            }
+
+            // Pinned compact toolbar row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(compactHeightDp)
+                    .align(Alignment.TopCenter),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppText(
+                    text = title,
+                    style = AppTheme.typography.title.copy(fontSize = 21.sp),
+                    color = colors.ink,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .weight(1f)
+                        .graphicsLayer {
+                            alpha = collapsedAlpha
+                            translationY = 6.dp.toPx() * (1f - collapsedAlpha)
+                        },
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = actions,
+                )
+            }
+        }
+    }
+}
+
+/** Domchat-inspired black-glass drag-to-dismiss bottom sheet overlay. */
+@Composable
+fun AppSheetOverlay(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = AppTheme.colors
+    val scope = rememberCoroutineScope()
+    val dragY = remember { Animatable(0f) }
+
+    LaunchedEffect(visible) {
+        if (!visible) dragY.snapTo(0f)
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colors.scrim)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss,
+                    ),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = visible,
+            enter = slideInVertically(
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f),
+                initialOffsetY = { it },
+            ) + fadeIn(tween(180)),
+            exit = slideOutVertically(
+                animationSpec = tween(200),
+                targetOffsetY = { it },
+            ) + fadeOut(tween(150)),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        translationY = dragY.value.coerceAtLeast(0f)
+                    }
+                    .appGlassSurface(shape = shape, elevated = true)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    )
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 22.dp)
+                    .padding(top = 10.dp, bottom = 24.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onDragEnd = {
+                                    if (dragY.value > 150f) {
+                                        onDismiss()
+                                    } else {
+                                        scope.launch {
+                                            dragY.animateTo(0f, spring(0.8f, 450f))
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    scope.launch { dragY.animateTo(0f, spring(0.8f, 450f)) }
+                                },
+                                onVerticalDrag = { _, dy ->
+                                    scope.launch {
+                                        dragY.snapTo((dragY.value + dy).coerceAtLeast(0f))
+                                    }
+                                },
+                            )
+                        }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(40.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(colors.inkSubtle),
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 590.dp)
+                        .verticalScroll(rememberScrollState()),
+                    content = content,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AppSheetHeader(
+    title: String,
+    closeLabel: String,
+    onClose: () -> Unit,
+    subtitle: String = "",
+) {
+    val colors = AppTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            AppText(text = title, style = AppTheme.typography.title)
+            if (subtitle.isNotBlank()) {
+                AppText(text = subtitle, style = AppTheme.typography.label, color = colors.inkMuted)
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        AppPressScaleBox(
+            onClick = onClose,
+            modifier = Modifier
+                .appGlassSurface(shape = CircleShape, fillColor = colors.surfaceSubtle)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+        ) {
+            AppText(
+                text = closeLabel,
+                style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.inkMuted,
+            )
+        }
+    }
+}

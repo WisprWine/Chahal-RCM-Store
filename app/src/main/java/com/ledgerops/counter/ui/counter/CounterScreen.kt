@@ -1,0 +1,702 @@
+package com.ledgerops.counter.ui.counter
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.ledgerops.counter.core.database.ItemWithVariants
+import com.ledgerops.counter.core.database.PricingType
+import com.ledgerops.counter.core.database.SaleLineSnapshot
+import com.ledgerops.counter.core.database.ShelfEntity
+import com.ledgerops.counter.core.designsystem.AppLanguage
+import com.ledgerops.counter.core.designsystem.ParticleFlightController
+import com.ledgerops.counter.core.designsystem.AppBadge
+import com.ledgerops.counter.core.designsystem.AppIcon
+import com.ledgerops.counter.core.designsystem.AppIcons
+import com.ledgerops.counter.core.designsystem.AppPressScaleBox
+import com.ledgerops.counter.core.designsystem.AppText
+import com.ledgerops.counter.core.designsystem.AppTextField
+import com.ledgerops.counter.core.designsystem.AppTheme
+import com.ledgerops.counter.core.designsystem.AppTonalPill
+import com.ledgerops.counter.core.designsystem.directionalSlideTransform
+import com.ledgerops.counter.core.designsystem.fullBleedHorizontal
+import com.ledgerops.counter.core.designsystem.horizontalEdgeFade
+import com.ledgerops.counter.core.designsystem.appGlassSurface
+import java.io.File
+import kotlin.math.roundToInt
+
+@Composable
+fun CounterScreen(
+    topInsetPadding: Dp,
+    bottomInsetPadding: Dp,
+    shelves: List<ShelfEntity>,
+    allItems: List<ItemWithVariants>,
+    basket: List<SaleLineSnapshot>,
+    searchQuery: String,
+    selectedShelfId: String,
+    language: AppLanguage,
+    flightController: ParticleFlightController,
+    onSearchChange: (String) -> Unit,
+    onSelectShelf: (String) -> Unit,
+    onTapItem: (ItemWithVariants, anchorKey: String) -> Unit,
+    onDecrementItem: (ItemWithVariants, anchorKey: String) -> Unit,
+    onOpenUnlisted: () -> Unit,
+    onOpenBarcodeScanner: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AppTheme.colors
+    val strings = AppTheme.strings
+
+    val q = searchQuery.trim().lowercase()
+    val filteredItems = remember(allItems, selectedShelfId, q) {
+        allItems.filter { entry ->
+            val it = entry.item
+            val shelfMatch = selectedShelfId == "all" || it.shelfId == selectedShelfId
+            val queryMatch = q.isBlank() ||
+                it.mainName.lowercase().contains(q) ||
+                it.altNames.lowercase().contains(q) ||
+                (it.barcode?.lowercase()?.contains(q) == true)
+            shelfMatch && queryMatch
+        }
+    }
+    val fastSellers = remember(allItems) {
+        allItems.filter { it.item.favorite }.ifEmpty { allItems.take(6) }
+    }
+
+    val qtyByItemId = remember(basket) {
+        basket.groupBy { it.itemId }.mapValues { (_, lines) -> lines.sumOf { it.qty } }
+    }
+
+    val shelfTabs = remember(shelves, strings.allShelf, language) {
+        buildList {
+            add("all" to strings.allShelf)
+            shelves.forEach { s ->
+                add(s.id to if (language == AppLanguage.PA) s.namePa else s.nameEn)
+            }
+        }
+    }
+
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 22.dp,
+            end = 22.dp,
+            top = topInsetPadding + 6.dp,
+            bottom = bottomInsetPadding,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        // Search capsule + Quick "+ ₹" pill
+        item(span = { GridItemSpan(2) }) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchChange,
+                    placeholder = strings.searchPlaceholder,
+                    leadingIcon = AppIcons.Search,
+                    trailing = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (searchQuery.isNotEmpty()) {
+                                AppPressScaleBox(
+                                    onClick = { onSearchChange("") },
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.surfaceElevated),
+                                ) {
+                                    AppIcon(imageVector = AppIcons.Close, tint = colors.inkMuted, size = 14.dp)
+                                }
+                            }
+                            AppPressScaleBox(
+                                onClick = onOpenBarcodeScanner,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.surfaceElevated),
+                            ) {
+                                AppIcon(imageVector = AppIcons.Barcode, tint = colors.ink, size = 16.dp)
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+
+                AppTonalPill(
+                    text = strings.quickUnlisted,
+                    onClick = onOpenUnlisted,
+                    containerColor = colors.surfaceElevated,
+                    contentColor = colors.ink,
+                    modifier = Modifier.height(50.dp),
+                )
+            }
+        }
+
+        // Gliding Underlined Shelf Tabs with Horizontal Edge Fade
+        item(span = { GridItemSpan(2) }) {
+            UnderlinedShelfTabs(
+                tabs = shelfTabs,
+                selectedId = selectedShelfId,
+                onSelect = onSelectShelf,
+                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+            )
+        }
+
+        // Frequently Sold Horizontal Rail (visible when viewing All with empty search)
+        if (q.isBlank() && selectedShelfId == "all" && fastSellers.isNotEmpty()) {
+            item(span = { GridItemSpan(2) }) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        AppText(
+                            text = strings.fastSellers,
+                            style = AppTheme.typography.title.copy(fontSize = 20.sp),
+                        )
+                        AppText(
+                            text = "${fastSellers.size}",
+                            style = AppTheme.typography.mono,
+                            color = colors.inkMuted,
+                        )
+                    }
+
+                    LazyRow(
+                        modifier = Modifier
+                            .fullBleedHorizontal(22.dp)
+                            .horizontalEdgeFade(leftWidth = 10.dp, rightWidth = 32.dp),
+                        contentPadding = PaddingValues(horizontal = 22.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        items(fastSellers, key = { "fast_${it.item.id}" }) { entry ->
+                            val item = entry.item
+                            val qty = qtyByItemId[item.id] ?: 0
+                            val anchorKey = "fast_${item.id}"
+                            FastSellerFadeCard(
+                                entry = entry,
+                                qty = qty,
+                                anchorModifier = flightController.modifierForAnchor(anchorKey),
+                                onTap = { onTapItem(entry, anchorKey) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Section Heading for Grid
+        item(span = { GridItemSpan(2) }) {
+            val headingTitle = if (selectedShelfId == "all") {
+                strings.allItemsHeading
+            } else {
+                shelfTabs.firstOrNull { it.first == selectedShelfId }?.second ?: strings.allItemsHeading
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                AnimatedContent(
+                    targetState = headingTitle,
+                    transitionSpec = {
+                        directionalSlideTransform<String>(isForward = true, offsetFraction = 8)
+                    },
+                    label = "shelfHeader",
+                ) { title ->
+                    AppText(
+                        text = title,
+                        style = AppTheme.typography.title.copy(fontSize = 20.sp),
+                    )
+                }
+                AppText(
+                    text = "${filteredItems.size} ${if (filteredItems.size == 1) strings.itemSingular else strings.itemPlural}",
+                    style = AppTheme.typography.mono,
+                    color = colors.inkMuted,
+                )
+            }
+        }
+
+        if (filteredItems.isEmpty()) {
+            item(span = { GridItemSpan(2) }) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .appGlassSurface(shape = RoundedCornerShape(24.dp), elevated = true)
+                        .padding(horizontal = 22.dp, vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AppText(text = strings.emptySearch, style = AppTheme.typography.heading)
+                    AppText(
+                        text = strings.emptySearchSub,
+                        style = AppTheme.typography.body,
+                        color = colors.inkMuted,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    AppTonalPill(
+                        text = strings.quickUnlisted,
+                        onClick = onOpenUnlisted,
+                        containerColor = colors.primary,
+                        contentColor = colors.primaryInk,
+                    )
+                }
+            }
+        } else {
+            items(filteredItems, key = { it.item.id }) { entry ->
+                val item = entry.item
+                val qty = qtyByItemId[item.id] ?: 0
+                val anchorKey = "card_${item.id}"
+                TallBleedCounterCard(
+                    entry = entry,
+                    qty = qty,
+                    anchorModifier = flightController.modifierForAnchor(anchorKey),
+                    onTap = { onTapItem(entry, anchorKey) },
+                    onDecrement = { onDecrementItem(entry, anchorKey) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnderlinedShelfTabs(
+    tabs: List<Pair<String, String>>,
+    selectedId: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AppTheme.colors
+    val density = LocalDensity.current
+    val scrollState = rememberScrollState()
+    val tabBounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
+    val activeBounds = tabBounds[selectedId]
+
+    val indicatorX by animateDpAsState(
+        targetValue = with(density) { (activeBounds?.first ?: 0f).toDp() },
+        animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f),
+        label = "tabIndX",
+    )
+    val indicatorW by animateDpAsState(
+        targetValue = with(density) { (activeBounds?.second ?: 0f).toDp() },
+        animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f),
+        label = "tabIndW",
+    )
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fullBleedHorizontal(22.dp)
+                .horizontalEdgeFade(leftWidth = 10.dp, rightWidth = 30.dp)
+                .horizontalScroll(scrollState)
+                .padding(horizontal = 22.dp),
+        ) {
+            Column {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(22.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    tabs.forEach { (id, label) ->
+                        val active = id == selectedId
+                        AppPressScaleBox(
+                            onClick = { onSelect(id) },
+                            scaleOnPress = 0.96f,
+                            modifier = Modifier
+                                .onGloballyPositioned { coords ->
+                                    tabBounds[id] = coords.positionInParent().x to coords.size.width.toFloat()
+                                }
+                                .padding(vertical = 10.dp),
+                        ) {
+                            AppText(
+                                text = label,
+                                style = AppTheme.typography.body.copy(
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = if (active) colors.ink else colors.inkMuted,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+
+                // Hairline base track + spring gliding white/ink underline
+                Box(modifier = Modifier.height(2.dp)) {
+                    if (activeBounds != null) {
+                        Box(
+                            modifier = Modifier
+                                .offset(x = indicatorX)
+                                .width(indicatorW)
+                                .height(2.dp)
+                                .clip(CircleShape)
+                                .background(colors.ink),
+                        )
+                    }
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.6.dp)
+                .background(colors.surfaceHairline),
+        )
+    }
+}
+
+@Composable
+private fun FastSellerFadeCard(
+    entry: ItemWithVariants,
+    qty: Int,
+    anchorModifier: Modifier,
+    onTap: () -> Unit,
+) {
+    val colors = AppTheme.colors
+    val item = entry.item
+    val displayPrice = remember(entry) {
+        when (item.pricingType) {
+            PricingType.VARIANTS -> entry.variants.minOfOrNull { it.sellingPrice } ?: item.sellingPrice
+            PricingType.LOOSE -> item.sellingPrice
+            PricingType.SINGLE -> item.sellingPrice
+        }
+    }
+    val shape = RoundedCornerShape(22.dp)
+
+    AppPressScaleBox(
+        onClick = onTap,
+        scaleOnPress = 0.96f,
+        modifier = anchorModifier
+            .width(134.dp)
+            .height(176.dp)
+            .appGlassSurface(shape = shape, elevated = true),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            ProductFullBleedArt(
+                photoPath = item.photoPath,
+                title = item.mainName,
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.36f to Color.Black.copy(alpha = 0.10f),
+                            0.68f to Color.Black.copy(alpha = 0.78f),
+                            1.0f to Color.Black.copy(alpha = 0.94f),
+                        ),
+                    ),
+            )
+
+            if (qty > 0) {
+                AppBadge(
+                    text = "${qty}×",
+                    color = colors.primary,
+                    textColor = colors.primaryInk,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp),
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                AppText(
+                    text = item.mainName,
+                    style = AppTheme.typography.cardTitle.copy(fontSize = 13.5.sp),
+                    color = Color.White,
+                    maxLines = 2,
+                )
+                AppText(
+                    text = if (item.pricingType == PricingType.LOOSE) "₹$displayPrice/kg" else "₹$displayPrice",
+                    style = AppTheme.typography.priceCard.copy(fontSize = 15.5.sp),
+                    color = Color(0xFF34D399),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TallBleedCounterCard(
+    entry: ItemWithVariants,
+    qty: Int,
+    anchorModifier: Modifier,
+    onTap: () -> Unit,
+    onDecrement: () -> Unit,
+) {
+    val colors = AppTheme.colors
+    val strings = AppTheme.strings
+    val item = entry.item
+    val minPrice = remember(entry) {
+        when (item.pricingType) {
+            PricingType.VARIANTS -> entry.variants.minOfOrNull { it.sellingPrice } ?: item.sellingPrice
+            else -> item.sellingPrice
+        }
+    }
+    val priceDisplay = when (item.pricingType) {
+        PricingType.VARIANTS -> "₹$minPrice+"
+        PricingType.LOOSE -> "₹$minPrice"
+        PricingType.SINGLE -> "₹$minPrice"
+    }
+    val subMeta = when (item.pricingType) {
+        PricingType.VARIANTS -> entry.variants.joinToString(" · ") { it.label }.ifBlank { strings.sizesTag }
+        PricingType.LOOSE -> "Sold Loose · ₹$minPrice/kg"
+        PricingType.SINGLE -> item.unitLabel.ifBlank { "1 unit" }
+    }
+
+    val shape = RoundedCornerShape(24.dp)
+    val glowBorder by animateFloatAsState(
+        targetValue = if (qty > 0) 1f else 0f,
+        label = "cardActive",
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(3f / 4.35f)
+            .appGlassSurface(shape = shape, elevated = true)
+            .then(
+                if (glowBorder > 0.05f) {
+                    Modifier.border(
+                        width = 1.25.dp,
+                        color = colors.primary.copy(alpha = 0.55f * glowBorder),
+                        shape = shape,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        AppPressScaleBox(
+            onClick = onTap,
+            scaleOnPress = 0.97f,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                ProductFullBleedArt(
+                    photoPath = item.photoPath,
+                    title = item.mainName,
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                // Crisp bottom bleed dark fade so overlaid text stays 100% legible on any photo
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                0.34f to Color.Black.copy(alpha = 0.08f),
+                                0.60f to Color.Black.copy(alpha = 0.68f),
+                                0.84f to Color.Black.copy(alpha = 0.90f),
+                                1.0f to Color.Black.copy(alpha = 0.97f),
+                            ),
+                        ),
+                )
+
+                // Top corner tag pill for Sizes or Loose weight clarity
+                if (item.pricingType != PricingType.SINGLE) {
+                    AppBadge(
+                        text = if (item.pricingType == PricingType.VARIANTS) {
+                            "${entry.variants.size} ${strings.sizesTag}"
+                        } else {
+                            strings.looseTag
+                        },
+                        color = Color.Black.copy(alpha = 0.62f),
+                        textColor = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(12.dp),
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    AppText(
+                        text = subMeta,
+                        style = AppTheme.typography.label.copy(fontSize = 11.5.sp),
+                        color = Color.White.copy(alpha = 0.68f),
+                        maxLines = 1,
+                    )
+                    AppText(
+                        text = item.mainName,
+                        style = AppTheme.typography.cardTitle,
+                        color = Color.White,
+                        maxLines = 2,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            AppText(
+                                text = priceDisplay,
+                                style = AppTheme.typography.priceCard,
+                                color = Color(0xFF34D399),
+                                maxLines = 1,
+                            )
+                        }
+
+                        if (qty == 0) {
+                            Box(
+                                modifier = anchorModifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                AppIcon(
+                                    imageVector = AppIcons.Plus,
+                                    tint = Color(0xFF08080A),
+                                    size = 16.dp,
+                                )
+                            }
+                        } else {
+                            Row(
+                                modifier = anchorModifier
+                                    .height(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.16f))
+                                    .border(0.7.dp, Color.White.copy(alpha = 0.34f), CircleShape)
+                                    .padding(horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                AppPressScaleBox(
+                                    onClick = onDecrement,
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.45f)),
+                                ) {
+                                    AppIcon(imageVector = AppIcons.Minus, tint = Color.White, size = 13.dp)
+                                }
+                                AppText(
+                                    text = "$qty",
+                                    style = AppTheme.typography.priceTabular.copy(fontSize = 13.5.sp),
+                                    color = Color.White,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    AppIcon(imageVector = AppIcons.Plus, tint = Color(0xFF08080A), size = 13.dp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ProductFullBleedArt(
+    photoPath: String,
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AppTheme.colors
+    if (photoPath.isNotBlank()) {
+        AsyncImage(
+            model = File(photoPath),
+            contentDescription = title,
+            contentScale = ContentScale.Crop,
+            modifier = modifier,
+        )
+    } else {
+        val initial = title.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "C"
+        Box(
+            modifier = modifier.background(
+                Brush.linearGradient(
+                    colors = if (colors.isDark) {
+                        listOf(Color(0xFF171820), Color(0xFF09090D))
+                    } else {
+                        listOf(Color(0xFF232530), Color(0xFF111218))
+                    },
+                ),
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppText(
+                text = initial,
+                style = AppTheme.typography.displayHero.copy(fontSize = 46.sp),
+                color = Color.White.copy(alpha = 0.24f),
+            )
+        }
+    }
+}

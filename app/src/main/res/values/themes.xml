@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.ChahalRcmStore" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+    <style name="Theme.CounterApp" parent="android:Theme.DeviceDefault.Light.NoActionBar">
         <item name="android:windowLayoutInDisplayCutoutMode">always</item>
     </style>
 </resources>

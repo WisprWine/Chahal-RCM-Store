@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.chahal.rcmstore"
+    namespace = "com.ledgerops.counter"
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
@@ -14,7 +14,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.chahal.rcmstore"
+        applicationId = "com.ledgerops.counter"
         minSdk = 34
         targetSdk = 36
         versionCode = 1
@@ -30,12 +30,12 @@ android {
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
             buildConfigField("boolean", "IS_DEV", "true")
-            resValue("string", "app_name", "RCM Dev")
+            resValue("string", "app_name", "Counter Dev")
         }
         create("prod") {
             dimension = "env"
             buildConfigField("boolean", "IS_DEV", "false")
-            resValue("string", "app_name", "Chahal RCM Store")
+            resValue("string", "app_name", "Counter")
         }
     }
 
@@ -92,6 +92,7 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
+    implementation("androidx.compose.ui:ui-util")
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.animation)
