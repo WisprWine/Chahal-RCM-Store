@@ -93,12 +93,16 @@ jobs:
             TAG="v${CI_VERSION_NAME}-b${GITHUB_RUN_NUMBER}"
             TITLE="Counter ${CI_VERSION_NAME} (Code ${CI_VERSION_CODE} • ${GITHUB_SHA::7})"
           fi
+          cat > release-apks/notes.md <<EOF
+          Signed release APKs from commit \`${GITHUB_SHA::7}\` (\`versionCode ${CI_VERSION_CODE}\`, \`testDevDebugUnitTest\` passed).
+          * Signing Cert SHA-256: \`${APK_CERT_SHA256}\`
+          * Dev (\`com.ledgerops.counter.dev\`): \`counter-dev-release.apk\` (**Counter Dev**)
+          * Prod (\`com.ledgerops.counter\`): \`counter-prod-release.apk\` (**Counter**)
+
+          Future updates use the exact same signing key and higher \`versionCode\`, so they install directly over this build without uninstalling.
+          EOF
+          sed -i 's/^          //' release-apks/notes.md
           gh release create "$TAG" release-apks/*.apk \
             --title "$TITLE" \
-            --notes "Signed release APKs from commit \`${GITHUB_SHA::7}\` (\`versionCode ${CI_VERSION_CODE}\`, \`testDevDebugUnitTest\` passed).
-- Signing Cert SHA-256: \`${APK_CERT_SHA256}\`
-- **Dev (`com.ledgerops.counter.dev`):** \`counter-dev-release.apk\` (**Counter Dev**)
-- **Prod (`com.ledgerops.counter`):** \`counter-prod-release.apk\` (**Counter**)
-
-Future updates use the exact same signing key and higher \`versionCode\`, so they install directly over this build without uninstalling." \
+            --notes-file release-apks/notes.md \
             --latest
