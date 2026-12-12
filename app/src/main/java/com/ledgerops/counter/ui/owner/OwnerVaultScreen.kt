@@ -46,6 +46,7 @@ import com.ledgerops.counter.core.database.ItemWithVariants
 import com.ledgerops.counter.core.database.PaymentMethod
 import com.ledgerops.counter.core.database.PricingType
 import com.ledgerops.counter.core.database.StockReturnEntity
+import com.ledgerops.counter.core.designsystem.AppBadge
 import com.ledgerops.counter.core.designsystem.AppIcon
 import com.ledgerops.counter.core.designsystem.AppIcons
 import com.ledgerops.counter.core.designsystem.AppLanguage
