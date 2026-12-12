@@ -353,8 +353,9 @@ private fun GlassSliderRow(
             contentAlignment = Alignment.CenterStart,
         ) {
             val density = LocalDensity.current
-            val trackWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
-            val thumbOffsetDp = maxWidth * fraction - 10.dp
+            val containerWidth = maxWidth
+            val trackWidthPx = with(density) { containerWidth.toPx() }.coerceAtLeast(1f)
+            val thumbOffsetDp = containerWidth * fraction - 10.dp
 
             fun updateForX(x: Float) {
                 val f = (x / trackWidthPx).coerceIn(0f, 1f)
@@ -391,7 +392,7 @@ private fun GlassSliderRow(
                 )
                 Box(
                     modifier = Modifier
-                        .offset(x = thumbOffsetDp.coerceIn(0.dp, (maxWidth - 20.dp).coerceAtLeast(0.dp)))
+                        .offset(x = thumbOffsetDp.coerceIn(0.dp, (containerWidth - 20.dp).coerceAtLeast(0.dp)))
                         .size(20.dp)
                         .clip(CircleShape)
                         .background(colors.primary)

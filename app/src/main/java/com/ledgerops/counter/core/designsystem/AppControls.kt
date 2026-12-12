@@ -676,6 +676,7 @@ fun OneUiCollapsingScaffold(
 fun AppSheetOverlay(
     visible: Boolean,
     onDismiss: () -> Unit,
+    scrollable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = AppTheme.colors
@@ -774,7 +775,7 @@ fun AppSheetOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 590.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
                     content = content,
                 )
             }

@@ -33,7 +33,7 @@ import kotlin.random.Random
 
 private const val PARTICLES_PER_BURST = 360
 
-private class MicroParticle(
+internal class MicroParticle(
     val delayNs: Long,
     val travelNs: Long,
     val radiusDp: Float,
@@ -50,7 +50,7 @@ private class MicroParticle(
     var landed: Boolean = false,
 )
 
-private class ParticleBurst(
+internal class ParticleBurst(
     val startNs: Long,
     val reverse: Boolean,
     val amountRs: Int,
