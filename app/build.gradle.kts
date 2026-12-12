@@ -13,14 +13,38 @@ android {
         }
     }
 
+    val ciVersionCode = providers.gradleProperty("ciVersionCode").orNull?.toIntOrNull()
+    val ciVersionName = providers.gradleProperty("ciVersionName").orNull
+
     defaultConfig {
         applicationId = "com.ledgerops.counter"
         minSdk = 34
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = ciVersionCode ?: 100
+        versionName = ciVersionName ?: "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+        ?: "${System.getProperty("user.home")}/.gemini/counter-signing/counter-release.p12"
+    val ksFile = file(ksPath)
+    val ksPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    val ksAlias = System.getenv("ANDROID_KEY_ALIAS")
+    val ksKeyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: ksPassword
+    val hasPersistentSigning =
+        ksFile.exists() && !ksPassword.isNullOrBlank() && !ksAlias.isNullOrBlank()
+
+    signingConfigs {
+        if (hasPersistentSigning) {
+            create("persistent") {
+                storeFile = ksFile
+                storeType = "PKCS12"
+                storePassword = ksPassword
+                keyAlias = ksAlias
+                keyPassword = ksKeyPassword
+            }
+        }
     }
 
     flavorDimensions += "env"
@@ -42,6 +66,9 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
+            if (hasPersistentSigning) {
+                signingConfig = signingConfigs.getByName("persistent")
+            }
         }
         release {
             isMinifyEnabled = true
@@ -50,6 +77,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasPersistentSigning) {
+                signingConfig = signingConfigs.getByName("persistent")
+            }
         }
     }
 
