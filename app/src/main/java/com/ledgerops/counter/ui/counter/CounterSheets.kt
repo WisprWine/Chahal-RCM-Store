@@ -3,7 +3,6 @@ package com.ledgerops.counter.ui.counter
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,20 +38,22 @@ import com.ledgerops.counter.core.database.CustomerEntity
 import com.ledgerops.counter.core.database.ItemEntity
 import com.ledgerops.counter.core.database.PaymentMethod
 import com.ledgerops.counter.core.database.SaleLineSnapshot
-import com.ledgerops.counter.core.designsystem.DirectionalTabContent
-import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
 import com.ledgerops.counter.core.designsystem.AppIcon
 import com.ledgerops.counter.core.designsystem.AppIcons
 import com.ledgerops.counter.core.designsystem.AppPressScaleBox
 import com.ledgerops.counter.core.designsystem.AppPrimaryButton
+import com.ledgerops.counter.core.designsystem.AppSettingsDivider
+import com.ledgerops.counter.core.designsystem.AppSettingsGroup
 import com.ledgerops.counter.core.designsystem.AppSheetHeader
 import com.ledgerops.counter.core.designsystem.AppSheetOverlay
 import com.ledgerops.counter.core.designsystem.AppText
 import com.ledgerops.counter.core.designsystem.AppTextField
 import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
-import com.ledgerops.counter.core.designsystem.directionalSlideTransform
+import com.ledgerops.counter.core.designsystem.DirectionalTabContent
+import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
 import com.ledgerops.counter.core.designsystem.appGlassSurface
+import com.ledgerops.counter.core.designsystem.directionalSlideTransform
 import com.ledgerops.counter.ui.ActiveSheet
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -78,8 +78,8 @@ fun VariantPickerSheet(
             closeLabel = strings.close,
             onClose = onDismiss,
         )
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item.variants.forEach { variant ->
+        AppSettingsGroup {
+            item.variants.forEachIndexed { idx, variant ->
                 AppPressScaleBox(
                     onClick = {
                         onSelectLine(
@@ -95,9 +95,7 @@ fun VariantPickerSheet(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 60.dp)
-                        .appGlassSurface(shape = RoundedCornerShape(16.dp), fillColor = colors.surfaceSubtle)
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -111,6 +109,9 @@ fun VariantPickerSheet(
                             color = colors.price,
                         )
                     }
+                }
+                if (idx < item.variants.lastIndex) {
+                    AppSettingsDivider()
                 }
             }
         }
@@ -145,7 +146,7 @@ fun LooseWeightSheet(
             ),
             selected = mode,
             onSelect = { mode = it },
-            modifier = Modifier.padding(bottom = 16.dp),
+            modifier = Modifier.padding(bottom = 18.dp),
         )
 
         DirectionalTabContent(targetState = mode) { activeMode ->
@@ -183,11 +184,8 @@ fun LooseWeightSheet(
                                         },
                                         modifier = Modifier
                                             .weight(1f)
-                                            .heightIn(min = 60.dp)
-                                            .appGlassSurface(
-                                                shape = RoundedCornerShape(16.dp),
-                                                fillColor = colors.surfaceSubtle,
-                                            )
+                                            .heightIn(min = 58.dp)
+                                            .appGlassSurface(shape = RoundedCornerShape(18.dp))
                                             .padding(horizontal = 16.dp, vertical = 14.dp),
                                     ) {
                                         Row(
@@ -210,7 +208,7 @@ fun LooseWeightSheet(
                 }
 
                 LooseModeTab.BY_RUPEE -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth(),
@@ -223,8 +221,8 @@ fun LooseWeightSheet(
                                         .weight(1f)
                                         .height(48.dp)
                                         .appGlassSurface(
-                                            shape = RoundedCornerShape(14.dp),
-                                            fillColor = if (active) colors.primary else colors.surfaceSubtle,
+                                            shape = CircleShape,
+                                            fillColor = if (active) colors.primary else colors.surface,
                                         ),
                                 ) {
                                     AppText(
@@ -253,8 +251,7 @@ fun LooseWeightSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .appGlassSurface(shape = RoundedCornerShape(14.dp), fillColor = colors.surface)
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -331,7 +328,7 @@ fun UnlistedItemSheet(
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp)
-                        .appGlassSurface(shape = RoundedCornerShape(14.dp), fillColor = colors.surfaceSubtle),
+                        .appGlassSurface(shape = CircleShape, fillColor = colors.surface),
                 ) {
                     AppText(
                         text = "₹$amt",
@@ -341,7 +338,7 @@ fun UnlistedItemSheet(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             AppTextField(
                 value = priceText,
@@ -364,7 +361,7 @@ fun UnlistedItemSheet(
                         ),
                     )
                 },
-                height = 50.dp,
+                height = 52.dp,
             )
         }
     }
@@ -429,23 +426,22 @@ fun CheckoutSheet(
 
         AppSheetHeader(title = strings.checkout, closeLabel = strings.close, onClose = onDismiss)
 
+        // Flat hairline-divided item lines (zero nested boxes!)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 170.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            basket.forEach { line ->
+            basket.forEachIndexed { idx, line ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .appGlassSurface(shape = RoundedCornerShape(14.dp), fillColor = colors.surfaceSubtle)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(vertical = 11.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         AppText(
                             text = line.label,
                             style = AppTheme.typography.bodyBold,
@@ -485,15 +481,18 @@ fun CheckoutSheet(
                         }
                     }
                 }
+                if (idx < basket.lastIndex) {
+                    AppSettingsDivider(horizontalInset = 0.dp)
+                }
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(6.dp))
+        AppSettingsDivider(horizontalInset = 0.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .appGlassSurface(shape = RoundedCornerShape(18.dp), fillColor = colors.surface)
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -505,7 +504,6 @@ fun CheckoutSheet(
             )
         }
 
-        Spacer(Modifier.height(14.dp))
         GlidingSegmentedTabs(
             items = listOf(
                 PaymentMethod.CASH to strings.payCash,
@@ -516,7 +514,7 @@ fun CheckoutSheet(
             onSelect = { method -> onUpdateSheet { it.copy(paymentMethod = method) } },
         )
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         AnimatedContent(
             targetState = sheet.paymentMethod,
             transitionSpec = {
@@ -529,7 +527,7 @@ fun CheckoutSheet(
         ) { method ->
             when (method) {
                 PaymentMethod.CASH -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         val quickCash = remember(basketTotal) {
                             val list = mutableListOf(
                                 basketTotal,
@@ -547,10 +545,10 @@ fun CheckoutSheet(
                                     onClick = { onUpdateSheet { it.copy(cashReceived = amt) } },
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(46.dp)
+                                        .height(44.dp)
                                         .appGlassSurface(
-                                            shape = RoundedCornerShape(13.dp),
-                                            fillColor = if (selected) colors.primary else colors.surfaceSubtle,
+                                            shape = CircleShape,
+                                            fillColor = if (selected) colors.primary else colors.surface,
                                         ),
                                 ) {
                                     AppText(
@@ -578,11 +576,7 @@ fun CheckoutSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .appGlassSurface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    fillColor = if (diff >= 0) colors.priceSoft else colors.dangerSoft,
-                                )
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -604,8 +598,7 @@ fun CheckoutSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .appGlassSurface(shape = RoundedCornerShape(16.dp), fillColor = colors.surface)
-                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                            .padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -622,7 +615,7 @@ fun CheckoutSheet(
                 }
 
                 PaymentMethod.TAB -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -638,45 +631,42 @@ fun CheckoutSheet(
                                 onClick = onOpenAddCustomer,
                             )
                         }
-                        customers.forEach { customer ->
-                            val chosen = sheet.selectedCustomerId == customer.id
-                            AppPressScaleBox(
-                                onClick = { onUpdateSheet { it.copy(selectedCustomerId = customer.id) } },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .appGlassSurface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        fillColor = if (chosen) colors.primarySoft else colors.surfaceSubtle,
-                                    )
-                                    .then(
-                                        if (chosen) {
-                                            Modifier.border(1.2.dp, colors.primary, RoundedCornerShape(14.dp))
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
+                        AppSettingsGroup {
+                            customers.forEachIndexed { idx, customer ->
+                                val chosen = sheet.selectedCustomerId == customer.id
+                                AppPressScaleBox(
+                                    onClick = { onUpdateSheet { it.copy(selectedCustomerId = customer.id) } },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (chosen) Modifier.background(colors.primarySoft) else Modifier,
+                                        )
+                                        .padding(horizontal = 16.dp, vertical = 13.dp),
                                 ) {
-                                    Column {
-                                        AppText(text = customer.name, style = AppTheme.typography.bodyBold)
-                                        if (customer.note.isNotBlank()) {
-                                            AppText(
-                                                text = customer.note,
-                                                style = AppTheme.typography.label,
-                                                color = colors.inkMuted,
-                                            )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column {
+                                            AppText(text = customer.name, style = AppTheme.typography.bodyBold)
+                                            if (customer.note.isNotBlank()) {
+                                                AppText(
+                                                    text = customer.note,
+                                                    style = AppTheme.typography.label,
+                                                    color = colors.inkMuted,
+                                                )
+                                            }
                                         }
+                                        AppText(
+                                            text = "₹${customer.balance}",
+                                            style = AppTheme.typography.priceTabular,
+                                            color = if (customer.balance > 0) colors.secondary else colors.price,
+                                        )
                                     }
-                                    AppText(
-                                        text = "₹${customer.balance}",
-                                        style = AppTheme.typography.priceTabular,
-                                        color = if (customer.balance > 0) colors.secondary else colors.price,
-                                    )
+                                }
+                                if (idx < customers.lastIndex) {
+                                    AppSettingsDivider()
                                 }
                             }
                         }
@@ -685,7 +675,7 @@ fun CheckoutSheet(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(18.dp))
         AppPrimaryButton(
             text = strings.completeSale,
             icon = AppIcons.ArrowRight,

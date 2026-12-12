@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -63,8 +65,16 @@ import com.ledgerops.counter.core.backdrop.backdrops.layerBackdrop
 import com.ledgerops.counter.core.backdrop.backdrops.rememberLayerBackdrop
 import com.ledgerops.counter.core.backdrop.catalog.components.LiquidBottomTab
 import com.ledgerops.counter.core.backdrop.catalog.components.LiquidBottomTabs
+import com.ledgerops.counter.core.backdrop.drawBackdrop
+import com.ledgerops.counter.core.backdrop.effects.blur
+import com.ledgerops.counter.core.backdrop.effects.colorControls
+import com.ledgerops.counter.core.backdrop.effects.lens
+import com.ledgerops.counter.core.backdrop.highlight.Highlight
+import com.ledgerops.counter.core.backdrop.highlight.HighlightStyle
+import com.ledgerops.counter.core.backdrop.shadow.Shadow
 import com.ledgerops.counter.core.database.PricingType
 import com.ledgerops.counter.core.designsystem.AppLanguage
+import com.ledgerops.counter.core.designsystem.AppSettingsDivider
 import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
 import com.ledgerops.counter.core.designsystem.OneUiCollapsingScaffold
 import com.ledgerops.counter.core.designsystem.ParticleStreamOverlay
@@ -183,6 +193,20 @@ fun StoreAppRoot(viewModel: MainViewModel) {
             collapseState.reset()
         }
 
+        val pagerState = rememberPagerState(
+            initialPage = MainTab.entries.indexOf(state.activeTab).coerceAtLeast(0),
+            pageCount = { MainTab.entries.size },
+        )
+        LaunchedEffect(state.activeTab) {
+            val targetPage = MainTab.entries.indexOf(state.activeTab).coerceAtLeast(0)
+            if (pagerState.currentPage != targetPage) {
+                pagerState.animateScrollToPage(
+                    page = targetPage,
+                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 520f),
+                )
+            }
+        }
+
         val headerTitle = when (state.activeTab) {
             MainTab.COUNTER -> strings.storeName
             MainTab.TO_BUY -> strings.toBuyTitle
@@ -286,18 +310,13 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                             )
                         },
                     ) { topInsetPadding ->
-                        AnimatedContent(
-                            targetState = state.activeTab,
-                            transitionSpec = {
-                                directionalSlideTransform<MainTab>(
-                                    isForward = targetState.ordinal >= initialState.ordinal,
-                                    offsetFraction = 5,
-                                )
-                            },
+                        HorizontalPager(
+                            state = pagerState,
+                            beyondViewportPageCount = 3,
+                            userScrollEnabled = false,
                             modifier = Modifier.fillMaxSize(),
-                            label = "mainPageSlide",
-                        ) { tab ->
-                            when (tab) {
+                        ) { page ->
+                            when (MainTab.entries[page]) {
                                 MainTab.COUNTER -> CounterScreen(
                                     topInsetPadding = topInsetPadding,
                                     bottomInsetPadding = bottomInsetClearance,
@@ -511,6 +530,10 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                         } else {
                             "${state.basketCount} ${strings.itemPlural}"
                         }
+                        val cfg = state.prefs.glassConfig
+                        val dockGlassTint =
+                            if (colors.isDark) Color(0xFF060608).copy(alpha = cfg.surfaceOpacity.coerceIn(0.01f, 0.90f))
+                            else Color(0xFFFAFAFC).copy(alpha = cfg.surfaceOpacity.coerceIn(0.01f, 0.90f))
                         Row(
                             modifier = flightController.modifierForDock()
                                 .fillMaxWidth()
@@ -520,8 +543,47 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                     scaleX = flightController.dockSpringScale
                                     scaleY = flightController.dockSpringScale
                                 }
-                                .appGlassSurface(shape = CircleShape, elevated = true)
-                                .padding(horizontal = 16.dp),
+                                .drawBackdrop(
+                                    backdrop = layerBackdrop,
+                                    shape = { CircleShape },
+                                    effects = {
+                                        if (cfg.enabled) {
+                                            colorControls(saturation = cfg.vibrancy)
+                                            if (cfg.blurRadiusDp > 0.15f) {
+                                                blur(cfg.blurRadiusDp.dp.toPx())
+                                            }
+                                            val maxSafeH = minOf(size.width, size.height) * 0.48f
+                                            val hPx = minOf(cfg.lensHeightDp.dp.toPx(), maxSafeH)
+                                            val aPx = cfg.lensAmountDp.dp.toPx()
+                                            if (hPx > 0.5f && aPx > 0.5f) {
+                                                lens(
+                                                    refractionHeight = hPx,
+                                                    refractionAmount = aPx,
+                                                    depthEffect = cfg.depthEffect,
+                                                    chromaticAberration = cfg.chromaticAberration,
+                                                )
+                                            }
+                                        }
+                                    },
+                                    highlight = {
+                                        Highlight(
+                                            width = 0.85.dp,
+                                            blurRadius = 1.dp,
+                                            alpha = cfg.highlightOpacity.coerceIn(0f, 1f),
+                                            style = HighlightStyle.Default(
+                                                color = Color.White.copy(alpha = if (colors.isDark) 0.58f else 0.86f),
+                                            ),
+                                        )
+                                    },
+                                    shadow = {
+                                        Shadow(
+                                            radius = 20.dp,
+                                            color = if (colors.isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.14f),
+                                        )
+                                    },
+                                    onDrawSurface = { drawRect(dockGlassTint) },
+                                )
+                                .padding(horizontal = 18.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -542,7 +604,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                             }
 
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 if (state.canUndo) {
@@ -554,7 +616,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                         },
                                         modifier = Modifier
                                             .size(38.dp)
-                                            .appGlassSurface(shape = CircleShape, fillColor = colors.surfaceSubtle),
+                                            .appGlassSurface(shape = CircleShape, fillColor = colors.surface),
                                     ) {
                                         AppIcon(imageVector = AppIcons.Undo, tint = colors.ink, size = 16.dp)
                                     }
@@ -658,23 +720,27 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                 onClick = { viewModel.toggleDisplayMenu(false) },
                             ),
                     ) {
-                        val popShape = RoundedCornerShape(22.dp)
+                        val popShape = RoundedCornerShape(20.dp)
                         Column(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .statusBarsPadding()
                                 .padding(top = 60.dp, end = 22.dp)
-                                .width(254.dp)
+                                .width(260.dp)
                                 .appGlassSurface(shape = popShape, elevated = true)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
                                     onClick = {},
                                 )
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            AppText(text = strings.displayPrefs, style = AppTheme.typography.label, color = colors.inkMuted)
+                            AppText(
+                                text = strings.displayPrefs.uppercase(),
+                                style = AppTheme.typography.label.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
+                                color = colors.inkMuted,
+                            )
                             GlidingSegmentedTabs(
                                 items = listOf(
                                     ThemePreference.SYSTEM to strings.themeSystem,
@@ -698,16 +764,29 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                     viewModel.setLanguage(lang)
                                 },
                             )
-                            AppTonalPill(
-                                text = "Load Mock Store Data",
-                                icon = AppIcons.Plus,
+                            AppSettingsDivider(horizontalInset = 0.dp)
+                            AppPressScaleBox(
                                 onClick = {
                                     feedback.confirm()
                                     viewModel.toggleDisplayMenu(false)
                                     viewModel.populateMockData()
                                 },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    AppText(
+                                        text = "Load Mock Store Data",
+                                        style = AppTheme.typography.bodyBold,
+                                    )
+                                    AppIcon(imageVector = AppIcons.Plus, tint = colors.inkMuted, size = 16.dp)
+                                }
+                            }
                         }
                     }
                 }

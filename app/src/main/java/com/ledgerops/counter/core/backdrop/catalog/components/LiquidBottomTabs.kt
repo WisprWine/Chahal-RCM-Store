@@ -75,15 +75,15 @@ import kotlin.math.sign
 @Immutable
 data class GlassNavConfig(
     val enabled: Boolean = true,
-    val blurRadiusDp: Float = 4f,
-    val lensHeightDp: Float = 14f,
-    val lensAmountDp: Float = 22f,
-    val vibrancy: Float = 1.35f,
-    val surfaceOpacity: Float = 0.20f,
-    val puckOpacity: Float = 0.14f,
-    val highlightOpacity: Float = 0.55f,
-    val pressScale: Float = 1.24f,
-    val depthEffect: Boolean = false,
+    val blurRadiusDp: Float = 3f,
+    val lensHeightDp: Float = 36f,
+    val lensAmountDp: Float = 40f,
+    val vibrancy: Float = 2.20f,
+    val surfaceOpacity: Float = 0.10f,
+    val puckOpacity: Float = 0.10f,
+    val highlightOpacity: Float = 1.00f,
+    val pressScale: Float = 1.30f,
+    val depthEffect: Boolean = true,
     val chromaticAberration: Boolean = false,
 )
 
@@ -273,7 +273,7 @@ fun LiquidBottomTabs(
                             if (config.blurRadiusDp > 0.15f) {
                                 blur(config.blurRadiusDp.dp.toPx())
                             }
-                            val maxSafeHeight = minOf(size.width, size.height) * 0.44f
+                            val maxSafeHeight = minOf(size.width, size.height) * 0.48f
                             val hPx = minOf(config.lensHeightDp.dp.toPx(), maxSafeHeight)
                             val aPx = config.lensAmountDp.dp.toPx()
                             if (hPx > 0.5f && aPx > 0.5f) {
@@ -417,7 +417,7 @@ fun LiquidBottomTabs(
                         if (config.enabled) {
                             val progress = dampedDragAnimation.pressProgress
                             val lensMult = lerp(0.55f, 1.0f, progress)
-                            val maxSafeHeight = minOf(size.width, size.height) * 0.42f
+                            val maxSafeHeight = minOf(size.width, size.height) * 0.46f
                             val hPx = minOf((config.lensHeightDp * lensMult).dp.toPx(), maxSafeHeight)
                             val aPx = (config.lensAmountDp * lensMult).dp.toPx()
                             if (hPx > 0.5f && aPx > 0.5f) {
@@ -467,7 +467,7 @@ fun LiquidBottomTabs(
                         if (config.enabled) {
                             val progress = dampedDragAnimation.pressProgress
                             val lensMult = lerp(0.30f, 0.85f, progress)
-                            val maxSafeHeight = minOf(size.width, size.height) * 0.40f
+                            val maxSafeHeight = minOf(size.width, size.height) * 0.46f
                             val hPx = minOf((config.lensHeightDp * lensMult).dp.toPx(), maxSafeHeight)
                             val aPx = (config.lensAmountDp * lensMult).dp.toPx()
                             if (hPx > 0.5f && aPx > 0.5f) {

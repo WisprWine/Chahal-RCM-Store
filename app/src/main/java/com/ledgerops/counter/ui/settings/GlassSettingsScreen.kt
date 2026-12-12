@@ -38,6 +38,8 @@ import com.ledgerops.counter.core.backdrop.catalog.components.GlassNavConfig
 import com.ledgerops.counter.core.designsystem.AppIcons
 import com.ledgerops.counter.core.designsystem.AppPressScaleBox
 import com.ledgerops.counter.core.designsystem.AppPrimaryButton
+import com.ledgerops.counter.core.designsystem.AppSettingsDivider
+import com.ledgerops.counter.core.designsystem.AppSettingsGroup
 import com.ledgerops.counter.core.designsystem.AppText
 import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
@@ -47,8 +49,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Full-screen interactive Liquid Glass Playground + Demo Sandbox overlay rendered inside
- * the main backdrop layer so the real floating LiquidBottomTabs bar stays live at the bottom.
+ * Domchat-styled Liquid Glass Playground & Test Sandbox rendered inside layerBackdrop
+ * so the real floating LiquidBottomTabs & Checkout capsules update live at the bottom.
  */
 @Composable
 fun GlassSettingsScreen(
@@ -69,9 +71,9 @@ fun GlassSettingsScreen(
             .background(colors.background)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp)
-            .padding(top = 12.dp, bottom = 126.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+            .padding(horizontal = 20.dp)
+            .padding(top = 14.dp, bottom = 136.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -87,229 +89,235 @@ fun GlassSettingsScreen(
             text = strings.glassSub,
             style = AppTheme.typography.body,
             color = colors.inkMuted,
+            modifier = Modifier.padding(horizontal = 4.dp),
         )
 
-        // One-tap Rich Mock Data Seeder for instant testing across every tab & flow
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .appGlassSurface(shape = RoundedCornerShape(22.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                AppText(text = "Test Dataset & Flows", style = AppTheme.typography.bodyBold)
-                AppText(
-                    text = "Load 14 packaged & loose items, multi-size packs, held baskets, bills, returns, suppliers & khata accounts.",
-                    style = AppTheme.typography.label,
-                    color = colors.inkMuted,
-                )
-            }
-            AppPrimaryButton(
-                text = "Load Rich Mock Store Data",
-                icon = AppIcons.Plus,
-                onClick = onPopulateMockData,
-                height = 46.dp,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        // Preview Surface Mode
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .appGlassSurface(shape = RoundedCornerShape(20.dp))
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                AppText(text = "Preview Surface Mode", style = AppTheme.typography.bodyBold)
-                AppText(
-                    text = "Test clear glass over Dark or Light",
-                    style = AppTheme.typography.label,
-                    color = colors.inkMuted,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(ThemePreference.DARK to "Dark", ThemePreference.LIGHT to "Light").forEach { (pref, lbl) ->
-                    val active = (pref == ThemePreference.DARK && colors.isDark) ||
-                        (pref == ThemePreference.LIGHT && !colors.isDark)
-                    AppPressScaleBox(
-                        onClick = { onSetTheme(pref) },
-                        modifier = Modifier
-                            .appGlassSurface(
-                                shape = CircleShape,
-                                fillColor = if (active) colors.primary else colors.surfaceSubtle,
+        // Group 1: Surface Appearance & Mock Dataset
+        AppSettingsGroup(title = "APPEARANCE & DATASET") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    AppText(text = "Preview Surface Mode", style = AppTheme.typography.bodyBold)
+                    AppText(
+                        text = "Test clear glass over Dark or Light",
+                        style = AppTheme.typography.label,
+                        color = colors.inkMuted,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(ThemePreference.DARK to "Dark", ThemePreference.LIGHT to "Light").forEach { (pref, lbl) ->
+                        val active = (pref == ThemePreference.DARK && colors.isDark) ||
+                            (pref == ThemePreference.LIGHT && !colors.isDark)
+                        AppPressScaleBox(
+                            onClick = { onSetTheme(pref) },
+                            modifier = Modifier
+                                .appGlassSurface(
+                                    shape = CircleShape,
+                                    fillColor = if (active) colors.primary else colors.surface,
+                                )
+                                .padding(horizontal = 13.dp, vertical = 7.dp),
+                        ) {
+                            AppText(
+                                text = lbl,
+                                style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (active) colors.primaryInk else colors.ink,
                             )
-                            .padding(horizontal = 13.dp, vertical = 7.dp),
-                    ) {
-                        AppText(
-                            text = lbl,
-                            style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (active) colors.primaryInk else colors.ink,
-                        )
+                        }
                     }
                 }
             }
+
+            AppSettingsDivider()
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    AppText(text = "Populate Mock Store Data", style = AppTheme.typography.bodyBold)
+                    AppText(
+                        text = "Seed 14 items (packaged, sizes & loose/kg), shelves, held baskets, bills, returns & khata tabs.",
+                        style = AppTheme.typography.label,
+                        color = colors.inkMuted,
+                    )
+                }
+                AppPrimaryButton(
+                    text = "Load Rich Mock Store Data",
+                    icon = AppIcons.Plus,
+                    onClick = onPopulateMockData,
+                    height = 46.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
-        // Readout chip with exact tuning values for reporting back final settings
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .appGlassSurface(shape = RoundedCornerShape(18.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            AppText(
-                text = "ACTIVE PRESET",
-                style = AppTheme.typography.label.copy(letterSpacing = 0.8.sp),
-                color = colors.inkMuted,
-            )
-            AppText(
-                text = String.format(
-                    Locale.US,
-                    "blur=%.1f · lensH=%.1f · lensA=%.1f · opacity=%.2f · vib=%.2f · rim=%.2f · puck=%.2f · scale=%.2f · depth=%s · disp=%s",
-                    config.blurRadiusDp,
-                    config.lensHeightDp,
-                    config.lensAmountDp,
-                    config.surfaceOpacity,
-                    config.vibrancy,
-                    config.highlightOpacity,
-                    config.puckOpacity,
-                    config.pressScale,
-                    config.depthEffect,
-                    config.chromaticAberration,
-                ),
-                style = AppTheme.typography.mono,
-                color = colors.price,
-            )
+        // Group 2: Glass Surface & Rim
+        AppSettingsGroup(title = "SURFACE & CLARITY") {
+            Box(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                GlassSwitchRow(
+                    label = "Liquid Glass Nav Shader",
+                    subtitle = "Real-time RuntimeShader refraction & blur",
+                    checked = config.enabled,
+                    onToggle = { onUpdateConfig(config.copy(enabled = it)) },
+                )
+            }
+            AppSettingsDivider()
+            Box(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                GlassSliderRow(
+                    label = "Surface Tint Opacity",
+                    value = config.surfaceOpacity,
+                    range = 0.01f..0.85f,
+                    valueLabel = String.format(Locale.US, "%.2f", config.surfaceOpacity),
+                    onValueChange = { onUpdateConfig(config.copy(surfaceOpacity = it)) },
+                )
+            }
+            AppSettingsDivider()
+            Box(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                GlassSliderRow(
+                    label = "Blur Radius",
+                    value = config.blurRadiusDp,
+                    range = 0f..24f,
+                    valueLabel = "${config.blurRadiusDp.roundToInt()} dp",
+                    onValueChange = { onUpdateConfig(config.copy(blurRadiusDp = it)) },
+                )
+            }
+            AppSettingsDivider()
+            Box(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                GlassSliderRow(
+                    label = "Backdrop Vibrancy",
+                    value = config.vibrancy,
+                    range = 0.5f..2.5f,
+                    valueLabel = String.format(Locale.US, "%.2fx", config.vibrancy),
+                    onValueChange = { onUpdateConfig(config.copy(vibrancy = it)) },
+                )
+            }
+            AppSettingsDivider()
+            Box(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                GlassSliderRow(
+                    label = "Highlight Rim Alpha",
+                    value = config.highlightOpacity,
+                    range = 0f..1f,
+                    valueLabel = String.format(Locale.US, "%.2f", config.highlightOpacity),
+                    onValueChange = { onUpdateConfig(config.copy(highlightOpacity = it)) },
+                )
+            }
         }
 
-        // Toggles & Sliders card (pure black + glassy border)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .appGlassSurface(shape = RoundedCornerShape(24.dp))
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            GlassSwitchRow(
-                label = "Liquid Glass Nav Shader",
-                subtitle = "Real-time RuntimeShader refraction & frosted blur",
-                checked = config.enabled,
-                onToggle = { onUpdateConfig(config.copy(enabled = it)) },
-            )
-
-            GlassSliderRow(
-                label = "Surface Tint Opacity",
-                value = config.surfaceOpacity,
-                range = 0.01f..0.85f,
-                valueLabel = String.format(Locale.US, "%.2f", config.surfaceOpacity),
-                onValueChange = { onUpdateConfig(config.copy(surfaceOpacity = it)) },
-            )
-
-            GlassSliderRow(
-                label = "Blur Radius",
-                value = config.blurRadiusDp,
-                range = 0f..24f,
-                valueLabel = "${config.blurRadiusDp.roundToInt()} dp",
-                onValueChange = { onUpdateConfig(config.copy(blurRadiusDp = it)) },
-            )
-
-            GlassSliderRow(
-                label = "Lens Height",
-                value = config.lensHeightDp,
-                range = 0f..26f,
-                valueLabel = "${config.lensHeightDp.roundToInt()} dp",
-                onValueChange = { onUpdateConfig(config.copy(lensHeightDp = it)) },
-            )
-
-            GlassSliderRow(
-                label = "Lens Refraction Amount",
-                value = config.lensAmountDp,
-                range = 0f..48f,
-                valueLabel = "${config.lensAmountDp.roundToInt()} dp",
-                onValueChange = { onUpdateConfig(config.copy(lensAmountDp = it)) },
-            )
-
-            GlassSliderRow(
-                label = "Backdrop Vibrancy",
-                value = config.vibrancy,
-                range = 0.5f..2.2f,
-                valueLabel = String.format(Locale.US, "%.2fx", config.vibrancy),
-                onValueChange = { onUpdateConfig(config.copy(vibrancy = it)) },
-            )
-
-            GlassSliderRow(
-                label = "Highlight Rim Alpha",
-                value = config.highlightOpacity,
-                range = 0f..1f,
-                valueLabel = String.format(Locale.US, "%.2f", config.highlightOpacity),
-                onValueChange = { onUpdateConfig(config.copy(highlightOpacity = it)) },
-            )
-
-            GlassSliderRow(
-                label = "Puck Tint Opacity",
-                value = config.puckOpacity,
-                range = 0.01f..0.45f,
-                valueLabel = String.format(Locale.US, "%.2f", config.puckOpacity),
-                onValueChange = { onUpdateConfig(config.copy(puckOpacity = it)) },
-            )
-
-            GlassSliderRow(
-                label = "Puck Drag Magnification",
-                value = config.pressScale,
-                range = 1.0f..1.45f,
-                valueLabel = String.format(Locale.US, "%.2fx", config.pressScale),
-                onValueChange = { onUpdateConfig(config.copy(pressScale = it)) },
-            )
-
-            GlassSwitchRow(
-                label = "3D Depth Shading",
-                subtitle = "Extra edge normal curvature depth",
-                checked = config.depthEffect,
-                onToggle = { onUpdateConfig(config.copy(depthEffect = it)) },
-            )
-
-            GlassSwitchRow(
-                label = "Chromatic Dispersion",
-                subtitle = "Off by default for pure clear glass",
-                checked = config.chromaticAberration,
-                onToggle = { onUpdateConfig(config.copy(chromaticAberration = it)) },
-            )
+        // Group 3: Lens Refraction & Puck Physics
+        AppSettingsGroup(title = "REFRACTION LENS & PUCK") {
+            Box(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                GlassSliderRow(
+                    label = "Lens Height",
+                    value = config.lensHeightDp,
+                    range = 0f..40f,
+                    valueLabel = "${config.lensHeightDp.roundToInt()} dp",
+                    onValueChange = { onUpdateConfig(config.copy(lensHeightDp = it)) },
+                )
+            }
+            AppSettingsDivider()
+            Box(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                GlassSliderRow(
+                    label = "Lens Refraction Amount",
+                    value = config.lensAmountDp,
+                    range = 0f..48f,
+                    valueLabel = "${config.lensAmountDp.roundToInt()} dp",
+                    onValueChange = { onUpdateConfig(config.copy(lensAmountDp = it)) },
+                )
+            }
+            AppSettingsDivider()
+            Box(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                GlassSliderRow(
+                    label = "Puck Tint Opacity",
+                    value = config.puckOpacity,
+                    range = 0.01f..0.45f,
+                    valueLabel = String.format(Locale.US, "%.2f", config.puckOpacity),
+                    onValueChange = { onUpdateConfig(config.copy(puckOpacity = it)) },
+                )
+            }
+            AppSettingsDivider()
+            Box(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                GlassSliderRow(
+                    label = "Puck Drag Magnification",
+                    value = config.pressScale,
+                    range = 1.0f..1.45f,
+                    valueLabel = String.format(Locale.US, "%.2fx", config.pressScale),
+                    onValueChange = { onUpdateConfig(config.copy(pressScale = it)) },
+                )
+            }
+            AppSettingsDivider()
+            Box(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                GlassSwitchRow(
+                    label = "3D Depth Shading",
+                    subtitle = "Extra edge normal curvature depth",
+                    checked = config.depthEffect,
+                    onToggle = { onUpdateConfig(config.copy(depthEffect = it)) },
+                )
+            }
+            AppSettingsDivider()
+            Box(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                GlassSwitchRow(
+                    label = "Chromatic Dispersion",
+                    subtitle = "Off by default for pure clear glass",
+                    checked = config.chromaticAberration,
+                    onToggle = { onUpdateConfig(config.copy(chromaticAberration = it)) },
+                )
+            }
         }
 
-        // Refraction test strip below controls
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .appGlassSurface(shape = RoundedCornerShape(22.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            AppText(text = "Refraction Test Strip (scroll down under bar)", style = AppTheme.typography.bodyBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                listOf(
-                    Color(0xFFFFFFFF) to "White",
-                    Color(0xFF34D399) to "₹165",
-                    Color(0xFFFBBF24) to "Hold",
-                    Color(0xFF3B82F6) to "UPI",
-                ).forEach { (c, lbl) ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(64.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Brush.verticalGradient(listOf(c, c.copy(alpha = 0.35f)))),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        AppText(
-                            text = lbl,
-                            style = AppTheme.typography.bodyBold,
-                            color = Color(0xFF08080A),
-                        )
+        // Group 4: Live Preset Readout & Scroll Refraction Strip
+        AppSettingsGroup(title = "ACTIVE PRESET & TEST STRIP") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AppText(
+                    text = String.format(
+                        Locale.US,
+                        "blur=%.1f · lensH=%.1f · lensA=%.1f · opacity=%.2f · vib=%.2f · rim=%.2f · puck=%.2f · scale=%.2f · depth=%s · disp=%s",
+                        config.blurRadiusDp,
+                        config.lensHeightDp,
+                        config.lensAmountDp,
+                        config.surfaceOpacity,
+                        config.vibrancy,
+                        config.highlightOpacity,
+                        config.puckOpacity,
+                        config.pressScale,
+                        config.depthEffect,
+                        config.chromaticAberration,
+                    ),
+                    style = AppTheme.typography.mono,
+                    color = colors.price,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf(
+                        Color(0xFFFFFFFF) to "White",
+                        Color(0xFF34D399) to "₹165",
+                        Color(0xFFFBBF24) to "Hold",
+                        Color(0xFF3B82F6) to "UPI",
+                    ).forEach { (c, lbl) ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(60.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Brush.verticalGradient(listOf(c, c.copy(alpha = 0.35f)))),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AppText(
+                                text = lbl,
+                                style = AppTheme.typography.bodyBold,
+                                color = Color(0xFF08080A),
+                            )
+                        }
                     }
                 }
             }
@@ -339,7 +347,7 @@ private fun GlassSwitchRow(
         AppPressScaleBox(
             onClick = { onToggle(!checked) },
             modifier = Modifier
-                .width(52.dp)
+                .width(54.dp)
                 .height(30.dp)
                 .appGlassSurface(
                     shape = CircleShape,
@@ -368,7 +376,7 @@ private fun GlassSliderRow(
 ) {
     val colors = AppTheme.colors
     val fraction = ((value - range.start) / (range.endInclusive - range.start).coerceAtLeast(1e-4f)).coerceIn(0f, 1f)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -410,14 +418,14 @@ private fun GlassSliderRow(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(5.dp)
+                        .height(4.dp)
                         .clip(CircleShape)
                         .background(colors.cardBorder),
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(fraction)
-                        .height(5.dp)
+                        .height(4.dp)
                         .clip(CircleShape)
                         .background(colors.primary),
                 )

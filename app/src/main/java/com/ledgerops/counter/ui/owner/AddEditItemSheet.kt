@@ -35,21 +35,22 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.ledgerops.counter.core.database.PricingType
 import com.ledgerops.counter.core.database.ShelfEntity
-import com.ledgerops.counter.core.designsystem.AppLanguage
-import com.ledgerops.counter.core.designsystem.DirectionalTabContent
-import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
 import com.ledgerops.counter.core.designsystem.AppIcon
 import com.ledgerops.counter.core.designsystem.AppIcons
+import com.ledgerops.counter.core.designsystem.AppLanguage
 import com.ledgerops.counter.core.designsystem.AppPressScaleBox
 import com.ledgerops.counter.core.designsystem.AppPrimaryButton
+import com.ledgerops.counter.core.designsystem.AppSettingsDivider
 import com.ledgerops.counter.core.designsystem.AppSheetHeader
 import com.ledgerops.counter.core.designsystem.AppSheetOverlay
 import com.ledgerops.counter.core.designsystem.AppText
 import com.ledgerops.counter.core.designsystem.AppTextField
 import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
-import com.ledgerops.counter.core.designsystem.directionalSlideTransform
+import com.ledgerops.counter.core.designsystem.DirectionalTabContent
+import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
 import com.ledgerops.counter.core.designsystem.appGlassSurface
+import com.ledgerops.counter.core.designsystem.directionalSlideTransform
 import com.ledgerops.counter.ui.ActiveSheet
 import java.io.File
 import kotlin.math.roundToInt
@@ -151,19 +152,17 @@ fun AddEditItemSheet(
             onClose = onDismiss,
         )
 
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            // Flat Photo Row directly on sheet surface (no outer card wrapper)
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .appGlassSurface(shape = RoundedCornerShape(18.dp), fillColor = colors.surfaceSubtle)
-                    .padding(12.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(76.dp)
-                        .appGlassSurface(shape = RoundedCornerShape(14.dp), fillColor = colors.surface),
+                        .size(80.dp)
+                        .appGlassSurface(shape = RoundedCornerShape(18.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (photoPath.isNotBlank()) {
@@ -188,8 +187,6 @@ fun AddEditItemSheet(
                     AppTonalPill(
                         text = strings.pickGallery,
                         onClick = onPickGallery,
-                        containerColor = colors.surface,
-                        contentColor = colors.ink,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -221,7 +218,7 @@ fun AddEditItemSheet(
                         modifier = Modifier
                             .appGlassSurface(
                                 shape = CircleShape,
-                                fillColor = if (chosen) colors.primary else colors.surfaceSubtle,
+                                fillColor = if (chosen) colors.primary else colors.surface,
                             )
                             .padding(horizontal = 14.dp, vertical = 9.dp),
                     ) {
@@ -234,7 +231,8 @@ fun AddEditItemSheet(
                 }
             }
 
-            // Primary Item Sale Style: Packaged vs Sold Loose
+            AppSettingsDivider(horizontalInset = 0.dp)
+
             GlidingSegmentedTabs(
                 items = listOf(
                     ItemFormCategory.PACKAGED to strings.packagedMode,
@@ -313,10 +311,7 @@ fun AddEditItemSheet(
                                                             onClick = { variantRows.removeAt(idx) },
                                                             modifier = Modifier
                                                                 .size(36.dp)
-                                                                .appGlassSurface(
-                                                                    shape = CircleShape,
-                                                                    fillColor = colors.surfaceSubtle,
-                                                                ),
+                                                                .appGlassSurface(shape = CircleShape),
                                                         ) {
                                                             AppIcon(
                                                                 imageVector = AppIcons.Minus,
@@ -354,8 +349,7 @@ fun AddEditItemSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .appGlassSurface(shape = RoundedCornerShape(14.dp), fillColor = colors.surface)
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        .padding(horizontal = 4.dp, vertical = 4.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     AppText(text = "100g = ₹$p100", style = AppTheme.typography.mono, color = colors.inkMuted)
@@ -394,17 +388,10 @@ fun AddEditItemSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .appGlassSurface(
-                        shape = RoundedCornerShape(16.dp),
-                        fillColor = if (favorite) colors.primarySoft else colors.surfaceSubtle,
+                        shape = CircleShape,
+                        fillColor = if (favorite) colors.primarySoft else colors.surface,
                     )
-                    .then(
-                        if (favorite) {
-                            Modifier.border(1.dp, colors.primary, RoundedCornerShape(16.dp))
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -414,13 +401,14 @@ fun AddEditItemSheet(
                     AppText(text = strings.photoPinFavorite, style = AppTheme.typography.bodyBold)
                     Box(
                         modifier = Modifier
-                            .size(24.dp)
+                            .size(22.dp)
                             .clip(CircleShape)
-                            .background(if (favorite) colors.primary else colors.surface),
+                            .background(if (favorite) colors.primary else colors.surface)
+                            .border(0.75.dp, colors.cardBorder, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (favorite) {
-                            AppIcon(imageVector = AppIcons.Check, tint = colors.primaryInk, size = 14.dp)
+                            AppIcon(imageVector = AppIcons.Check, tint = colors.primaryInk, size = 13.dp)
                         }
                     }
                 }

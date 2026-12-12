@@ -1,7 +1,5 @@
 package com.ledgerops.counter.ui.tobuy
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,8 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -29,19 +25,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.ledgerops.counter.core.database.ToBuyEntity
-import com.ledgerops.counter.core.designsystem.DirectionalTabContent
-import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
 import com.ledgerops.counter.core.designsystem.AppBadge
 import com.ledgerops.counter.core.designsystem.AppIcon
 import com.ledgerops.counter.core.designsystem.AppIcons
 import com.ledgerops.counter.core.designsystem.AppPressScaleBox
 import com.ledgerops.counter.core.designsystem.AppPrimaryButton
+import com.ledgerops.counter.core.designsystem.AppSettingsDivider
+import com.ledgerops.counter.core.designsystem.AppSettingsGroup
 import com.ledgerops.counter.core.designsystem.AppSheetHeader
 import com.ledgerops.counter.core.designsystem.AppSheetOverlay
 import com.ledgerops.counter.core.designsystem.AppText
 import com.ledgerops.counter.core.designsystem.AppTextField
 import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
+import com.ledgerops.counter.core.designsystem.DirectionalTabContent
+import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
 import com.ledgerops.counter.core.designsystem.appGlassSurface
 import com.ledgerops.counter.ui.ActiveSheet
 import com.ledgerops.counter.ui.StoreUiState
@@ -71,12 +69,12 @@ fun ToBuyScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(
-                start = 22.dp,
-                end = 22.dp,
+                start = 20.dp,
+                end = 20.dp,
                 top = topInsetPadding + 8.dp,
                 bottom = bottomInsetPadding,
             ),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         AppPrimaryButton(
             text = strings.snapToBuy,
@@ -100,29 +98,26 @@ fun ToBuyScreen(
             }
 
             if (filtered.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .appGlassSurface(shape = RoundedCornerShape(22.dp), elevated = true)
-                        .padding(horizontal = 20.dp, vertical = 28.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AppText(
-                        text = if (filter == ToBuyFilter.PENDING) {
-                            "All restock items are checked off."
-                        } else {
-                            "No checked-off items yet."
-                        },
-                        style = AppTheme.typography.body,
-                        color = colors.inkMuted,
-                    )
+                AppSettingsGroup {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 28.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AppText(
+                            text = if (filter == ToBuyFilter.PENDING) {
+                                "All restock items are checked off."
+                            } else {
+                                "No checked-off items yet."
+                            },
+                            style = AppTheme.typography.body,
+                            color = colors.inkMuted,
+                        )
+                    }
                 }
             } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .appGlassSurface(shape = RoundedCornerShape(24.dp), elevated = true),
-                ) {
+                AppSettingsGroup {
                     filtered.forEachIndexed { idx, entry ->
                         ToBuyLedgerRow(
                             entry = entry,
@@ -130,13 +125,7 @@ fun ToBuyScreen(
                             onToggle = { onToggleBought(entry) },
                         )
                         if (idx < filtered.lastIndex) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 18.dp)
-                                    .height(0.6.dp)
-                                    .background(colors.surfaceHairline),
-                            )
+                            AppSettingsDivider()
                         }
                     }
                 }
@@ -166,8 +155,8 @@ private fun ToBuyLedgerRow(
     ) {
         Box(
             modifier = Modifier
-                .size(58.dp)
-                .appGlassSurface(shape = RoundedCornerShape(14.dp), fillColor = colors.surfaceSubtle),
+                .size(56.dp)
+                .appGlassSurface(shape = RoundedCornerShape(14.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (entry.photoPath.isNotBlank()) {
@@ -178,7 +167,7 @@ private fun ToBuyLedgerRow(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                AppIcon(imageVector = AppIcons.Camera, tint = colors.inkMuted, size = 22.dp)
+                AppIcon(imageVector = AppIcons.Camera, tint = colors.inkMuted, size = 20.dp)
             }
         }
 
@@ -197,7 +186,7 @@ private fun ToBuyLedgerRow(
             ) {
                 AppBadge(
                     text = entry.tag,
-                    color = if (urgent) colors.secondarySoft else colors.surfaceSubtle,
+                    color = if (urgent) colors.secondarySoft else colors.primarySoft,
                     textColor = if (urgent) colors.secondary else colors.inkMuted,
                 )
                 AppText(
@@ -234,19 +223,16 @@ fun SnapToBuySheet(
 
         AppSheetHeader(title = strings.addToBuyTitle, closeLabel = strings.close, onClose = onDismiss)
 
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .appGlassSurface(shape = RoundedCornerShape(18.dp), fillColor = colors.surfaceSubtle)
-                    .padding(12.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(72.dp)
-                        .appGlassSurface(shape = RoundedCornerShape(14.dp), fillColor = colors.surface),
+                        .size(76.dp)
+                        .appGlassSurface(shape = RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (sheet.photoPath.isNotBlank()) {
@@ -271,8 +257,6 @@ fun SnapToBuySheet(
                     AppTonalPill(
                         text = strings.pickGallery,
                         onClick = onPickGallery,
-                        containerColor = colors.surface,
-                        contentColor = colors.ink,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -286,9 +270,9 @@ fun SnapToBuySheet(
                         modifier = Modifier
                             .appGlassSurface(
                                 shape = CircleShape,
-                                fillColor = if (active) colors.primary else colors.surfaceSubtle,
+                                fillColor = if (active) colors.primary else colors.surface,
                             )
-                            .padding(horizontal = 13.dp, vertical = 9.dp),
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
                     ) {
                         AppText(
                             text = tag,

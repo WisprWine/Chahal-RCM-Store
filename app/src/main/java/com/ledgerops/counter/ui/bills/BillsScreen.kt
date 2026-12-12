@@ -1,6 +1,5 @@
 package com.ledgerops.counter.ui.bills
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +25,8 @@ import com.ledgerops.counter.core.database.SaleLineSnapshot
 import com.ledgerops.counter.core.designsystem.AppBadge
 import com.ledgerops.counter.core.designsystem.AppIcons
 import com.ledgerops.counter.core.designsystem.AppPrimaryButton
+import com.ledgerops.counter.core.designsystem.AppSettingsDivider
+import com.ledgerops.counter.core.designsystem.AppSettingsGroup
 import com.ledgerops.counter.core.designsystem.AppText
 import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.appGlassSurface
@@ -52,17 +53,19 @@ fun BillsScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(
-                start = 22.dp,
-                end = 22.dp,
+                start = 20.dp,
+                end = 20.dp,
                 top = topInsetPadding + 8.dp,
                 bottom = bottomInsetPadding,
             ),
-        verticalArrangement = Arrangement.spacedBy(26.dp),
+        verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
-        // On Hold Section
+        // On Hold Group
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom,
             ) {
@@ -78,20 +81,21 @@ fun BillsScreen(
             }
 
             if (state.heldBaskets.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .appGlassSurface(shape = RoundedCornerShape(22.dp), elevated = true)
-                        .padding(horizontal = 20.dp, vertical = 24.dp),
-                ) {
-                    AppText(
-                        text = strings.noParkedBaskets,
-                        style = AppTheme.typography.body,
-                        color = colors.inkMuted,
-                    )
+                AppSettingsGroup {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 26.dp),
+                    ) {
+                        AppText(
+                            text = strings.noParkedBaskets,
+                            style = AppTheme.typography.body,
+                            color = colors.inkMuted,
+                        )
+                    }
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     state.heldBaskets.forEach { held ->
                         val parsedLines = remember(held.linesJson) {
                             runCatching {
@@ -104,7 +108,7 @@ fun BillsScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .appGlassSurface(shape = RoundedCornerShape(22.dp), elevated = true)
+                                .appGlassSurface(shape = RoundedCornerShape(20.dp))
                                 .padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -132,7 +136,7 @@ fun BillsScreen(
                             }
 
                             if (parsedLines.isNotEmpty()) {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                     parsedLines.take(4).forEach { line ->
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -175,10 +179,12 @@ fun BillsScreen(
             }
         }
 
-        // Recent Bills Section
+        // Recent Bills Group
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom,
             ) {
@@ -194,24 +200,21 @@ fun BillsScreen(
             }
 
             if (state.recentSales.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .appGlassSurface(shape = RoundedCornerShape(22.dp), elevated = true)
-                        .padding(horizontal = 20.dp, vertical = 24.dp),
-                ) {
-                    AppText(
-                        text = "No completed counter bills yet.",
-                        style = AppTheme.typography.body,
-                        color = colors.inkMuted,
-                    )
+                AppSettingsGroup {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 26.dp),
+                    ) {
+                        AppText(
+                            text = "No completed counter bills yet.",
+                            style = AppTheme.typography.body,
+                            color = colors.inkMuted,
+                        )
+                    }
                 }
             } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .appGlassSurface(shape = RoundedCornerShape(24.dp), elevated = true),
-                ) {
+                AppSettingsGroup {
                     state.recentSales.forEachIndexed { idx, sale ->
                         val timeText = remember(sale.createdAt) {
                             DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(sale.createdAt))
@@ -223,7 +226,7 @@ fun BillsScreen(
                         }
                         val payColor = when (sale.paymentMethod) {
                             PaymentMethod.CASH -> colors.priceSoft
-                            PaymentMethod.UPI -> colors.surfaceSubtle
+                            PaymentMethod.UPI -> colors.primarySoft
                             PaymentMethod.TAB -> colors.secondarySoft
                         }
                         val payTextColor = when (sale.paymentMethod) {
@@ -268,13 +271,7 @@ fun BillsScreen(
                             )
                         }
                         if (idx < state.recentSales.lastIndex) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 18.dp)
-                                    .height(0.6.dp)
-                                    .background(colors.surfaceHairline),
-                            )
+                            AppSettingsDivider()
                         }
                     }
                 }

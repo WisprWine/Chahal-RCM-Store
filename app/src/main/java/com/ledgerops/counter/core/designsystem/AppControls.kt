@@ -93,37 +93,32 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** Specular black-glass card / pill surface styling matching pure-black glassy rims & crisp light surface. */
+/** Exact Domchat pure-black surface with razor-thin 0.5dp vertical specular glass border. */
 @Composable
 fun Modifier.appGlassSurface(
     shape: Shape,
     elevated: Boolean = false,
     fillColor: Color? = null,
-    borderWidth: Dp = 0.85.dp,
+    borderWidth: Dp = 0.5.dp,
 ): Modifier {
     val colors = AppTheme.colors
     val bg = fillColor ?: if (elevated) colors.surfaceElevated else colors.surface
-    val borderBrush = Brush.verticalGradient(
-        0.0f to colors.specularTop,
-        0.42f to colors.specularMid,
-        1.0f to colors.specularBottom,
-    )
+    val borderBrush = if (elevated && colors.isDark) {
+        Brush.verticalGradient(
+            0.0f to Color.White.copy(alpha = 0.34f),
+            0.40f to Color.White.copy(alpha = 0.10f),
+            1.0f to Color.Transparent,
+        )
+    } else {
+        Brush.verticalGradient(
+            0.0f to colors.specularTop,
+            0.45f to colors.specularMid,
+            1.0f to colors.specularBottom,
+        )
+    }
     return this
         .clip(shape)
         .background(bg)
-        .then(
-            if (colors.isDark && fillColor == null) {
-                Modifier.background(
-                    Brush.verticalGradient(
-                        0.0f to Color.White.copy(alpha = 0.048f),
-                        0.32f to Color.White.copy(alpha = 0.012f),
-                        1.0f to Color.Transparent,
-                    ),
-                )
-            } else {
-                Modifier
-            },
-        )
         .border(width = borderWidth, brush = borderBrush, shape = shape)
 }
 
@@ -377,6 +372,7 @@ fun AppTextField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    shape: Shape = CircleShape,
     leadingIcon: ImageVector? = null,
     trailing: (@Composable () -> Unit)? = null,
     singleLine: Boolean = true,
@@ -384,13 +380,12 @@ fun AppTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
     val colors = AppTheme.colors
-    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 50.dp)
-            .appGlassSurface(shape = shape, fillColor = colors.surfaceSubtle)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .heightIn(min = 52.dp)
+            .appGlassSurface(shape = shape, fillColor = colors.surface)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -444,7 +439,7 @@ fun <T> GlidingSegmentedTabs(
         modifier = modifier
             .fillMaxWidth()
             .height(44.dp)
-            .appGlassSurface(shape = RoundedCornerShape(14.dp), fillColor = colors.surfaceSubtle)
+            .appGlassSurface(shape = CircleShape, fillColor = colors.surface)
             .padding(4.dp),
     ) {
         val segWidth = maxWidth / count
@@ -454,9 +449,9 @@ fun <T> GlidingSegmentedTabs(
                 .width(segWidth)
                 .height(36.dp)
                 .appGlassSurface(
-                    shape = RoundedCornerShape(10.dp),
-                    fillColor = if (colors.isDark) Color(0xFF0A0A0D) else Color.White,
-                    borderWidth = 1.dp,
+                    shape = CircleShape,
+                    fillColor = if (colors.isDark) Color(0xFF0E0E12) else Color.White,
+                    borderWidth = 0.6.dp,
                 ),
         )
         Row(modifier = Modifier.fillMaxSize()) {
@@ -832,6 +827,50 @@ fun AppSheetOverlay(
 }
 
 @Composable
+fun AppSettingsGroup(
+    title: String = "",
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = AppTheme.colors
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (title.isNotBlank()) {
+            AppText(
+                text = title,
+                style = AppTheme.typography.label.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.4.sp,
+                ),
+                color = colors.ink.copy(alpha = 0.86f),
+                modifier = Modifier.padding(start = 16.dp, bottom = 2.dp),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .appGlassSurface(shape = RoundedCornerShape(20.dp), fillColor = colors.surface)
+                .padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+fun AppSettingsDivider(horizontalInset: Dp = 18.dp) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = horizontalInset)
+            .height(0.5.dp)
+            .background(AppTheme.colors.surfaceHairline),
+    )
+}
+
+@Composable
 fun AppSheetHeader(
     title: String,
     closeLabel: String,
@@ -839,31 +878,39 @@ fun AppSheetHeader(
     subtitle: String = "",
 ) {
     val colors = AppTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            AppText(text = title, style = AppTheme.typography.title)
-            if (subtitle.isNotBlank()) {
-                AppText(text = subtitle, style = AppTheme.typography.label, color = colors.inkMuted)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                AppText(text = title, style = AppTheme.typography.title)
+                if (subtitle.isNotBlank()) {
+                    AppText(text = subtitle, style = AppTheme.typography.label, color = colors.inkMuted)
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            AppPressScaleBox(
+                onClick = onClose,
+                modifier = Modifier.size(34.dp),
+            ) {
+                AppIcon(
+                    imageVector = AppIcons.Close,
+                    tint = colors.ink.copy(alpha = 0.72f),
+                    size = 19.dp,
+                    contentDescription = closeLabel,
+                )
             }
         }
-        Spacer(Modifier.width(12.dp))
-        AppPressScaleBox(
-            onClick = onClose,
+        Box(
             modifier = Modifier
-                .appGlassSurface(shape = CircleShape, fillColor = colors.surfaceSubtle)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-        ) {
-            AppText(
-                text = closeLabel,
-                style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                color = colors.inkMuted,
-            )
-        }
+                .fillMaxWidth()
+                .padding(bottom = 16.dp)
+                .height(0.5.dp)
+                .background(colors.surfaceHairline),
+        )
     }
 }

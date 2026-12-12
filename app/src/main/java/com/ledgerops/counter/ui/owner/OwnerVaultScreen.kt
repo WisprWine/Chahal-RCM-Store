@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -46,20 +46,21 @@ import com.ledgerops.counter.core.database.ItemWithVariants
 import com.ledgerops.counter.core.database.PaymentMethod
 import com.ledgerops.counter.core.database.PricingType
 import com.ledgerops.counter.core.database.StockReturnEntity
-import com.ledgerops.counter.core.designsystem.AppLanguage
-import com.ledgerops.counter.core.designsystem.DirectionalTabContent
-import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
-import com.ledgerops.counter.core.designsystem.AppBadge
 import com.ledgerops.counter.core.designsystem.AppIcon
 import com.ledgerops.counter.core.designsystem.AppIcons
+import com.ledgerops.counter.core.designsystem.AppLanguage
 import com.ledgerops.counter.core.designsystem.AppPressScaleBox
 import com.ledgerops.counter.core.designsystem.AppPrimaryButton
+import com.ledgerops.counter.core.designsystem.AppSettingsDivider
+import com.ledgerops.counter.core.designsystem.AppSettingsGroup
 import com.ledgerops.counter.core.designsystem.AppSheetHeader
 import com.ledgerops.counter.core.designsystem.AppSheetOverlay
 import com.ledgerops.counter.core.designsystem.AppText
 import com.ledgerops.counter.core.designsystem.AppTextField
 import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
+import com.ledgerops.counter.core.designsystem.DirectionalTabContent
+import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
 import com.ledgerops.counter.core.designsystem.ThemePreference
 import com.ledgerops.counter.core.designsystem.appGlassSurface
 import com.ledgerops.counter.ui.ActiveSheet
@@ -97,7 +98,6 @@ fun OwnerVaultScreen(
     onSyncNow: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = AppTheme.colors
     val strings = AppTheme.strings
 
     Column(
@@ -105,12 +105,12 @@ fun OwnerVaultScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(
-                start = 22.dp,
-                end = 22.dp,
+                start = 20.dp,
+                end = 20.dp,
                 top = topInsetPadding + 8.dp,
                 bottom = bottomInsetPadding,
             ),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        verticalArrangement = Arrangement.spacedBy(26.dp),
     ) {
         AnimatedContent(
             targetState = state.ownerUnlocked,
@@ -129,7 +129,7 @@ fun OwnerVaultScreen(
                     onPinKey = onPinKey,
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(26.dp)) {
                     GlidingSegmentedTabs(
                         items = listOf(
                             OwnerSubTab.RETURNS to strings.ownerReturnsTab,
@@ -192,7 +192,7 @@ private fun OwnerVaultLockGate(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .appGlassSurface(shape = RoundedCornerShape(28.dp), elevated = true)
+            .appGlassSurface(shape = RoundedCornerShape(24.dp))
             .animateContentSize(spring(dampingRatio = 0.84f, stiffness = 360f))
             .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -200,14 +200,14 @@ private fun OwnerVaultLockGate(
     ) {
         Box(
             modifier = Modifier
-                .size(68.dp)
-                .appGlassSurface(shape = CircleShape, fillColor = colors.surfaceSubtle),
+                .size(66.dp)
+                .appGlassSurface(shape = CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             AppIcon(
                 imageVector = if (showPinPad) AppIcons.Lock else AppIcons.Fingerprint,
                 tint = colors.ink,
-                size = 30.dp,
+                size = 28.dp,
             )
         }
 
@@ -236,11 +236,8 @@ private fun OwnerVaultLockGate(
             AppTonalPill(
                 text = strings.usePin,
                 onClick = { onTogglePinPad(true) },
-                containerColor = colors.surfaceSubtle,
-                contentColor = colors.ink,
             )
         } else {
-            // 4 sleek PIN dot indicators
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 repeat(4) { idx ->
                     val filled = idx < pinInput.length
@@ -248,7 +245,7 @@ private fun OwnerVaultLockGate(
                         modifier = Modifier
                             .size(14.dp)
                             .clip(CircleShape)
-                            .background(if (filled) colors.primary else colors.surfaceSubtle)
+                            .background(if (filled) colors.primary else colors.surface)
                             .border(0.75.dp, colors.cardBorder, CircleShape),
                     )
                 }
@@ -277,7 +274,7 @@ private fun OwnerVaultLockGate(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(54.dp)
-                                    .appGlassSurface(shape = RoundedCornerShape(16.dp), fillColor = colors.surfaceSubtle),
+                                    .appGlassSurface(shape = RoundedCornerShape(16.dp)),
                             ) {
                                 AppText(
                                     text = key,
@@ -311,7 +308,7 @@ private fun ReturnsSection(
     val colors = AppTheme.colors
     val strings = AppTheme.strings
 
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         AppPrimaryButton(
             text = strings.snapStockReturn,
             icon = AppIcons.Camera,
@@ -320,25 +317,9 @@ private fun ReturnsSection(
         )
 
         if (state.stockReturns.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .appGlassSurface(shape = RoundedCornerShape(22.dp), elevated = true)
-                    .padding(horizontal = 20.dp, vertical = 28.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                AppText(
-                    text = "No stock returns logged yet.",
-                    style = AppTheme.typography.body,
-                    color = colors.inkMuted,
-                )
-            }
+            EmptyLedgerBox("No stock returns logged yet.")
         } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .appGlassSurface(shape = RoundedCornerShape(24.dp), elevated = true),
-            ) {
+            AppSettingsGroup(title = strings.returnsTitle.uppercase()) {
                 state.stockReturns.forEachIndexed { idx, ret ->
                     Row(
                         modifier = Modifier
@@ -350,7 +331,7 @@ private fun ReturnsSection(
                         Box(
                             modifier = Modifier
                                 .size(56.dp)
-                                .appGlassSurface(shape = RoundedCornerShape(14.dp), fillColor = colors.surfaceSubtle),
+                                .appGlassSurface(shape = RoundedCornerShape(14.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (ret.photoPath.isNotBlank()) {
@@ -389,13 +370,7 @@ private fun ReturnsSection(
                         )
                     }
                     if (idx < state.stockReturns.lastIndex) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp)
-                                .height(0.6.dp)
-                                .background(colors.surfaceHairline),
-                        )
+                        AppSettingsDivider()
                     }
                 }
             }
@@ -417,7 +392,7 @@ private fun CreditorsSection(
     val totalPayable = remember(state.creditors) { state.creditors.sumOf { it.balance } }
     val totalReceivable = remember(state.customers) { state.customers.sumOf { it.balance } }
 
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         GlidingSegmentedTabs(
             items = listOf(
                 CreditorsGroup.SUPPLIERS to "${strings.suppliersWeOwe} (₹$totalPayable)",
@@ -429,9 +404,11 @@ private fun CreditorsSection(
 
         DirectionalTabContent(targetState = group) { activeGroup ->
             when (activeGroup) {
-                CreditorsGroup.SUPPLIERS -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                CreditorsGroup.SUPPLIERS -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -442,11 +419,7 @@ private fun CreditorsSection(
                     if (state.creditors.isEmpty()) {
                         EmptyLedgerBox("No suppliers added yet.")
                     } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .appGlassSurface(shape = RoundedCornerShape(24.dp), elevated = true),
-                        ) {
+                        AppSettingsGroup {
                             state.creditors.forEachIndexed { idx, creditor ->
                                 LedgerPartyRow(
                                     title = creditor.name,
@@ -460,16 +433,18 @@ private fun CreditorsSection(
                                     },
                                 )
                                 if (idx < state.creditors.lastIndex) {
-                                    HairlineDivider()
+                                    AppSettingsDivider()
                                 }
                             }
                         }
                     }
                 }
 
-                CreditorsGroup.CUSTOMERS -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                CreditorsGroup.CUSTOMERS -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -480,11 +455,7 @@ private fun CreditorsSection(
                     if (state.customers.isEmpty()) {
                         EmptyLedgerBox("No customer khata accounts yet.")
                     } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .appGlassSurface(shape = RoundedCornerShape(24.dp), elevated = true),
-                        ) {
+                        AppSettingsGroup {
                             state.customers.forEachIndexed { idx, customer ->
                                 LedgerPartyRow(
                                     title = customer.name,
@@ -498,7 +469,7 @@ private fun CreditorsSection(
                                     },
                                 )
                                 if (idx < state.customers.lastIndex) {
-                                    HairlineDivider()
+                                    AppSettingsDivider()
                                 }
                             }
                         }
@@ -546,32 +517,33 @@ private fun ShopDailySection(
     var syncUrlText by remember(state.prefs.supabaseUrl) { mutableStateOf(state.prefs.supabaseUrl) }
     var syncKeyText by remember(state.prefs.supabaseAnonKey) { mutableStateOf(state.prefs.supabaseAnonKey) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        // Hero Daily Summary Card
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .appGlassSurface(shape = RoundedCornerShape(24.dp), elevated = true)
-                .padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                AppText(text = strings.todayTotals, style = AppTheme.typography.label, color = colors.inkMuted)
+    Column(verticalArrangement = Arrangement.spacedBy(26.dp)) {
+        // Group 1: Today's Collection Hero Card
+        AppSettingsGroup(title = strings.todayTotals.uppercase()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 AppText(text = "₹$totalToday", style = AppTheme.typography.kpiHero, color = colors.price)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                KpiMiniTile(label = strings.cashInBox, value = "₹$cashToday", modifier = Modifier.weight(1f))
-                KpiMiniTile(label = strings.upiReceived, value = "₹$upiToday", modifier = Modifier.weight(1f))
-                KpiMiniTile(label = strings.estProfit, value = "₹$profitToday", modifier = Modifier.weight(1f))
+                AppSettingsDivider(horizontalInset = 0.dp)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    KpiFlatStat(label = strings.cashInBox, value = "₹$cashToday")
+                    KpiFlatStat(label = strings.upiReceived, value = "₹$upiToday")
+                    KpiFlatStat(label = strings.estProfit, value = "₹$profitToday", valueColor = colors.price)
+                }
             }
         }
 
-        // Shop Catalogue
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Group 2: Shop Catalogue
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppText(
                     text = "${strings.catalogueCountTitle} (${state.items.size})",
@@ -586,11 +558,7 @@ private fun ShopDailySection(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .appGlassSurface(shape = RoundedCornerShape(24.dp), elevated = true),
-            ) {
+            AppSettingsGroup {
                 state.items.forEachIndexed { idx, entry ->
                     val item = entry.item
                     val meta = when (item.pricingType) {
@@ -613,7 +581,7 @@ private fun ShopDailySection(
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .appGlassSurface(shape = RoundedCornerShape(12.dp), fillColor = colors.surfaceSubtle),
+                                    .appGlassSurface(shape = RoundedCornerShape(12.dp)),
                             ) {
                                 ProductFullBleedArt(
                                     photoPath = item.photoPath,
@@ -636,115 +604,104 @@ private fun ShopDailySection(
                         }
                     }
                     if (idx < state.items.lastIndex) {
-                        HairlineDivider()
+                        AppSettingsDivider()
                     }
                 }
             }
         }
 
-        // Shelf Layout
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            AppText(text = strings.shelfOrder, style = AppTheme.typography.title.copy(fontSize = 20.sp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .appGlassSurface(shape = RoundedCornerShape(24.dp), elevated = true)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                state.shelves.forEachIndexed { idx, shelf ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AppText(
-                            text = if (state.prefs.language == AppLanguage.PA) shelf.namePa else shelf.nameEn,
-                            style = AppTheme.typography.bodyBold,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            AppPressScaleBox(
-                                onClick = { onMoveShelf(idx, -1) },
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .appGlassSurface(shape = CircleShape, fillColor = colors.surfaceSubtle),
-                            ) {
-                                AppIcon(imageVector = AppIcons.ChevronUp, tint = colors.ink, size = 16.dp)
-                            }
-                            AppPressScaleBox(
-                                onClick = { onMoveShelf(idx, 1) },
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .appGlassSurface(shape = CircleShape, fillColor = colors.surfaceSubtle),
-                            ) {
-                                AppIcon(imageVector = AppIcons.ChevronDown, tint = colors.ink, size = 16.dp)
-                            }
+        // Group 3: Shelf Layout
+        AppSettingsGroup(title = strings.shelfOrder.uppercase()) {
+            state.shelves.forEachIndexed { idx, shelf ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppText(
+                        text = if (state.prefs.language == AppLanguage.PA) shelf.namePa else shelf.nameEn,
+                        style = AppTheme.typography.bodyBold,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppPressScaleBox(
+                            onClick = { onMoveShelf(idx, -1) },
+                            modifier = Modifier
+                                .size(34.dp)
+                                .appGlassSurface(shape = CircleShape),
+                        ) {
+                            AppIcon(imageVector = AppIcons.ChevronUp, tint = colors.ink, size = 16.dp)
+                        }
+                        AppPressScaleBox(
+                            onClick = { onMoveShelf(idx, 1) },
+                            modifier = Modifier
+                                .size(34.dp)
+                                .appGlassSurface(shape = CircleShape),
+                        ) {
+                            AppIcon(imageVector = AppIcons.ChevronDown, tint = colors.ink, size = 16.dp)
                         }
                     }
                 }
+                AppSettingsDivider()
+            }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AppTextField(
-                        value = shelfNameText,
-                        onValueChange = { shelfNameText = it },
-                        placeholder = strings.shelfNameHint,
-                        modifier = Modifier.weight(1f),
-                    )
-                    AppTonalPill(
-                        text = strings.addShelf,
-                        onClick = {
-                            if (shelfNameText.isNotBlank()) {
-                                onAddShelf(shelfNameText)
-                                shelfNameText = ""
-                            }
-                        },
-                    )
-                }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppTextField(
+                    value = shelfNameText,
+                    onValueChange = { shelfNameText = it },
+                    placeholder = strings.shelfNameHint,
+                    modifier = Modifier.weight(1f),
+                )
+                AppTonalPill(
+                    text = strings.addShelf,
+                    onClick = {
+                        if (shelfNameText.isNotBlank()) {
+                            onAddShelf(shelfNameText)
+                            shelfNameText = ""
+                        }
+                    },
+                )
             }
         }
 
-        // Settings & Sync
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .appGlassSurface(shape = RoundedCornerShape(24.dp), elevated = true)
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+        // Group 4: Appearance & Utilities
+        AppSettingsGroup(title = strings.displayPrefs.uppercase()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                AppText(text = strings.displayPrefs, style = AppTheme.typography.heading)
-                AppTonalPill(
-                    text = strings.glassTitle,
-                    icon = AppIcons.Droplet,
-                    onClick = onOpenGlassSettings,
+                GlidingSegmentedTabs(
+                    items = listOf(
+                        ThemePreference.SYSTEM to strings.themeSystem,
+                        ThemePreference.LIGHT to strings.themeLight,
+                        ThemePreference.DARK to strings.themeDark,
+                    ),
+                    selected = state.prefs.theme,
+                    onSelect = onSetTheme,
+                )
+                GlidingSegmentedTabs(
+                    items = listOf(
+                        AppLanguage.EN to strings.langEnglish,
+                        AppLanguage.PA to strings.langPunjabi,
+                    ),
+                    selected = state.prefs.language,
+                    onSelect = onSetLanguage,
                 )
             }
-
-            GlidingSegmentedTabs(
-                items = listOf(
-                    ThemePreference.SYSTEM to strings.themeSystem,
-                    ThemePreference.LIGHT to strings.themeLight,
-                    ThemePreference.DARK to strings.themeDark,
-                ),
-                selected = state.prefs.theme,
-                onSelect = onSetTheme,
-            )
-
-            GlidingSegmentedTabs(
-                items = listOf(
-                    AppLanguage.EN to strings.langEnglish,
-                    AppLanguage.PA to strings.langPunjabi,
-                ),
-                selected = state.prefs.language,
-                onSelect = onSetLanguage,
-            )
-
+            AppSettingsDivider()
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -752,13 +709,30 @@ private fun ShopDailySection(
                 AppTonalPill(
                     text = if (state.prefs.soundEnabled) "ON" else "OFF",
                     onClick = { onSetSound(!state.prefs.soundEnabled) },
-                    containerColor = if (state.prefs.soundEnabled) colors.primary else colors.surfaceSubtle,
+                    containerColor = if (state.prefs.soundEnabled) colors.primary else colors.surface,
                     contentColor = if (state.prefs.soundEnabled) colors.primaryInk else colors.ink,
                 )
             }
-
+            AppSettingsDivider()
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppText(text = strings.glassTitle, style = AppTheme.typography.bodyBold)
+                AppTonalPill(
+                    text = "Tune Bar",
+                    icon = AppIcons.Droplet,
+                    onClick = onOpenGlassSettings,
+                )
+            }
+            AppSettingsDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -769,85 +743,93 @@ private fun ShopDailySection(
                     onClick = onPopulateMockData,
                 )
             }
+        }
 
-            HairlineDivider()
-
-            AppText(text = strings.changePin, style = AppTheme.typography.bodyBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                AppTextField(
-                    value = newPinText,
-                    onValueChange = { if (it.length <= 4) newPinText = it.filter { c -> c.isDigit() } },
-                    placeholder = strings.newPinHint,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f),
-                )
-                AppTonalPill(
-                    text = strings.savePin,
-                    enabled = newPinText.length == 4,
-                    onClick = {
-                        onChangePin(newPinText)
-                        newPinText = ""
-                    },
-                )
-            }
-
-            HairlineDivider()
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+        // Group 5: Security & Sync
+        AppSettingsGroup(title = "SECURITY & CLOUD SYNC") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                AppText(text = strings.syncSettingsTitle, style = AppTheme.typography.bodyBold)
-                AppBadge(
-                    text = "${state.pendingSyncCount} queued",
-                    color = colors.surfaceSubtle,
-                    textColor = colors.inkMuted,
-                )
+                AppText(text = strings.changePin, style = AppTheme.typography.bodyBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AppTextField(
+                        value = newPinText,
+                        onValueChange = { if (it.length <= 4) newPinText = it.filter { c -> c.isDigit() } },
+                        placeholder = strings.newPinHint,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    AppTonalPill(
+                        text = strings.savePin,
+                        enabled = newPinText.length == 4,
+                        onClick = {
+                            onChangePin(newPinText)
+                            newPinText = ""
+                        },
+                    )
+                }
             }
-            AppTextField(
-                value = syncCodeText,
-                onValueChange = { syncCodeText = it },
-                placeholder = strings.storeCodeHint,
-            )
-            AppTextField(
-                value = syncUrlText,
-                onValueChange = { syncUrlText = it },
-                placeholder = "Supabase URL (https://xxx.supabase.co)",
-            )
-            AppTextField(
-                value = syncKeyText,
-                onValueChange = { syncKeyText = it },
-                placeholder = "Supabase Anon Key",
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AppPrimaryButton(
-                    text = strings.save,
-                    onClick = { onSaveSyncConfig(syncCodeText, syncUrlText, syncKeyText) },
-                    height = 44.dp,
-                    modifier = Modifier.weight(1f),
+            AppSettingsDivider()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppText(text = strings.syncSettingsTitle, style = AppTheme.typography.bodyBold)
+                    AppBadge(
+                        text = "${state.pendingSyncCount} queued",
+                        color = colors.primarySoft,
+                        textColor = colors.inkMuted,
+                    )
+                }
+                AppTextField(
+                    value = syncCodeText,
+                    onValueChange = { syncCodeText = it },
+                    placeholder = strings.storeCodeHint,
                 )
-                AppTonalPill(
-                    text = strings.syncNow,
-                    onClick = onSyncNow,
-                    modifier = Modifier.height(44.dp),
+                AppTextField(
+                    value = syncUrlText,
+                    onValueChange = { syncUrlText = it },
+                    placeholder = "Supabase URL (https://xxx.supabase.co)",
                 )
+                AppTextField(
+                    value = syncKeyText,
+                    onValueChange = { syncKeyText = it },
+                    placeholder = "Supabase Anon Key",
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AppPrimaryButton(
+                        text = strings.save,
+                        onClick = { onSaveSyncConfig(syncCodeText, syncUrlText, syncKeyText) },
+                        height = 44.dp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AppTonalPill(
+                        text = strings.syncNow,
+                        onClick = onSyncNow,
+                        modifier = Modifier.height(44.dp),
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun KpiMiniTile(label: String, value: String, modifier: Modifier = Modifier) {
+private fun KpiFlatStat(label: String, value: String, valueColor: Color = AppTheme.colors.ink) {
     val colors = AppTheme.colors
-    Column(
-        modifier = modifier
-            .appGlassSurface(shape = RoundedCornerShape(16.dp), fillColor = colors.surfaceSubtle)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         AppText(text = label, style = AppTheme.typography.label, color = colors.inkMuted, maxLines = 1)
-        AppText(text = value, style = AppTheme.typography.priceTabular, color = colors.ink, maxLines = 1)
+        AppText(text = value, style = AppTheme.typography.priceTabular, color = valueColor, maxLines = 1)
     }
 }
 
@@ -856,7 +838,7 @@ private fun LedgerPartyRow(
     title: String,
     subtitle: String,
     balance: Int,
-    balanceColor: androidx.compose.ui.graphics.Color,
+    balanceColor: Color,
     actionText: String,
     settledText: String,
     onAction: () -> Unit,
@@ -889,26 +871,16 @@ private fun LedgerPartyRow(
 @Composable
 private fun EmptyLedgerBox(message: String) {
     val colors = AppTheme.colors
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .appGlassSurface(shape = RoundedCornerShape(22.dp), elevated = true)
-            .padding(horizontal = 20.dp, vertical = 26.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        AppText(text = message, style = AppTheme.typography.body, color = colors.inkMuted)
+    AppSettingsGroup {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 28.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppText(text = message, style = AppTheme.typography.body, color = colors.inkMuted)
+        }
     }
-}
-
-@Composable
-private fun HairlineDivider() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp)
-            .height(0.6.dp)
-            .background(AppTheme.colors.surfaceHairline),
-    )
 }
 
 @Composable
@@ -927,19 +899,16 @@ fun SnapReturnSheet(
 
         AppSheetHeader(title = strings.logReturnTitle, closeLabel = strings.close, onClose = onDismiss)
 
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .appGlassSurface(shape = RoundedCornerShape(18.dp), fillColor = colors.surfaceSubtle)
-                    .padding(12.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(72.dp)
-                        .appGlassSurface(shape = RoundedCornerShape(14.dp), fillColor = colors.surface),
+                        .size(76.dp)
+                        .appGlassSurface(shape = RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (sheet.photoPath.isNotBlank()) {
@@ -964,8 +933,6 @@ fun SnapReturnSheet(
                     AppTonalPill(
                         text = strings.pickGallery,
                         onClick = onPickGallery,
-                        containerColor = colors.surface,
-                        contentColor = colors.ink,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -979,9 +946,9 @@ fun SnapReturnSheet(
                         modifier = Modifier
                             .appGlassSurface(
                                 shape = CircleShape,
-                                fillColor = if (active) colors.primary else colors.surfaceSubtle,
+                                fillColor = if (active) colors.primary else colors.surface,
                             )
-                            .padding(horizontal = 13.dp, vertical = 9.dp),
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
                     ) {
                         AppText(
                             text = reason,
@@ -1040,7 +1007,7 @@ fun AddLedgerPartySheet(
         var balText by remember(visible) { mutableStateOf("") }
 
         AppSheetHeader(title = title, closeLabel = strings.close, onClose = onDismiss)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             AppTextField(value = name, onValueChange = { name = it }, placeholder = nameHint)
             AppTextField(value = note, onValueChange = { note = it }, placeholder = "Note / Phone / Street")
             AppTextField(
@@ -1078,7 +1045,7 @@ fun LedgerAdjustSheet(
             onClose = onDismiss,
         )
 
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 listOf(100, 500, sheet.currentBalance).distinct().filter { it > 0 }.forEach { preset ->
                     AppPressScaleBox(
@@ -1086,7 +1053,7 @@ fun LedgerAdjustSheet(
                         modifier = Modifier
                             .weight(1f)
                             .height(46.dp)
-                            .appGlassSurface(shape = RoundedCornerShape(14.dp), fillColor = colors.surfaceSubtle),
+                            .appGlassSurface(shape = CircleShape),
                     ) {
                         AppText(
                             text = if (preset == sheet.currentBalance) "Full ₹$preset" else "₹$preset",

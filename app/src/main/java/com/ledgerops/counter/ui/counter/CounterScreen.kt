@@ -128,11 +128,11 @@ fun CounterScreen(
         contentPadding = PaddingValues(
             start = 22.dp,
             end = 22.dp,
-            top = topInsetPadding + 6.dp,
+            top = topInsetPadding + 8.dp,
             bottom = bottomInsetPadding,
         ),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         // Search capsule + Quick "+ ₹" pill
         item(span = { GridItemSpan(2) }) {
@@ -151,22 +151,16 @@ fun CounterScreen(
                             if (searchQuery.isNotEmpty()) {
                                 AppPressScaleBox(
                                     onClick = { onSearchChange("") },
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.surfaceElevated),
+                                    modifier = Modifier.size(28.dp),
                                 ) {
-                                    AppIcon(imageVector = AppIcons.Close, tint = colors.inkMuted, size = 14.dp)
+                                    AppIcon(imageVector = AppIcons.Close, tint = colors.inkMuted, size = 15.dp)
                                 }
                             }
                             AppPressScaleBox(
                                 onClick = onOpenBarcodeScanner,
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.surfaceElevated),
+                                modifier = Modifier.size(30.dp),
                             ) {
-                                AppIcon(imageVector = AppIcons.Barcode, tint = colors.ink, size = 16.dp)
+                                AppIcon(imageVector = AppIcons.Barcode, tint = colors.ink, size = 18.dp)
                             }
                         }
                     },
@@ -176,9 +170,9 @@ fun CounterScreen(
                 AppTonalPill(
                     text = strings.quickUnlisted,
                     onClick = onOpenUnlisted,
-                    containerColor = colors.surfaceElevated,
+                    containerColor = colors.surface,
                     contentColor = colors.ink,
-                    modifier = Modifier.height(50.dp),
+                    modifier = Modifier.height(52.dp),
                 )
             }
         }

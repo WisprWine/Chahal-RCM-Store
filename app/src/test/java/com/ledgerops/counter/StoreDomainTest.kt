@@ -41,6 +41,10 @@ class StoreDomainTest {
         val defaults = GlassNavConfig()
         assertTrue(defaults.enabled)
         assertFalse(defaults.chromaticAberration)
-        assertTrue(defaults.surfaceOpacity < 0.5f)
+        assertTrue(defaults.depthEffect)
+        assertEquals(0.10f, defaults.surfaceOpacity)
+        assertEquals(3f, defaults.blurRadiusDp)
+        assertEquals(36f, defaults.lensHeightDp)
+        assertEquals(40f, defaults.lensAmountDp)
     }
 }

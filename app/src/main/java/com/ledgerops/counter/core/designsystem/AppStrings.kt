@@ -150,7 +150,7 @@ data class AppStrings(
 )
 
 val AppStringsEn = AppStrings(
-    storeName = "Counter",
+    storeName = "Chahal",
     searchPlaceholder = "Search oil, atta, surf, chai...",
     allShelf = "All",
     allItemsHeading = "All Items",
@@ -296,7 +296,7 @@ val AppStringsEn = AppStrings(
 )
 
 val AppStringsPa = AppStrings(
-    storeName = "ਕਾਊਂਟਰ",
+    storeName = "ਚਾਹਲ",
     searchPlaceholder = "ਸਮਾਨ ਜਾਂ ਸਥਾਨਕ ਨਾਮ ਲੱਭੋ...",
     allShelf = "ਸਾਰੇ",
     allItemsHeading = "ਸਾਰਾ ਸਮਾਨ",
