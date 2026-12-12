@@ -1,5 +1,13 @@
 package com.ledgerops.counter.ui.owner
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -83,6 +91,7 @@ fun OwnerVaultScreen(
     onSetLanguage: (AppLanguage) -> Unit,
     onSetSound: (Boolean) -> Unit,
     onOpenGlassSettings: () -> Unit,
+    onPopulateMockData: () -> Unit,
     onChangePin: (String) -> Unit,
     onSaveSyncConfig: (storeCode: String, url: String, key: String) -> Unit,
     onSyncNow: () -> Unit,
@@ -103,56 +112,66 @@ fun OwnerVaultScreen(
             ),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        if (!state.ownerUnlocked) {
-            OwnerVaultLockGate(
-                showPinPad = state.showPinPad,
-                pinInput = state.pinInput,
-                pinWrongError = state.pinWrongError,
-                onRequestBiometricUnlock = onRequestBiometricUnlock,
-                onTogglePinPad = onTogglePinPad,
-                onPinKey = onPinKey,
-            )
-            return@Column
-        }
-
-        GlidingSegmentedTabs(
-            items = listOf(
-                OwnerSubTab.RETURNS to strings.ownerReturnsTab,
-                OwnerSubTab.CREDITORS to strings.ownerCreditorsTab,
-                OwnerSubTab.SHOP_DAILY to strings.ownerShopTab,
-            ),
-            selected = state.ownerSubTab,
-            onSelect = onSelectSubTab,
-        )
-
-        DirectionalTabContent(targetState = state.ownerSubTab) { subTab ->
-            when (subTab) {
-                OwnerSubTab.RETURNS -> ReturnsSection(
-                    state = state,
-                    onOpenSnapReturn = onOpenSnapReturn,
-                    onToggleReturnCredited = onToggleReturnCredited,
+        AnimatedContent(
+            targetState = state.ownerUnlocked,
+            transitionSpec = {
+                (fadeIn() + scaleIn(initialScale = 0.96f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.98f))
+            },
+            label = "ownerLockGate",
+        ) { unlocked ->
+            if (!unlocked) {
+                OwnerVaultLockGate(
+                    showPinPad = state.showPinPad,
+                    pinInput = state.pinInput,
+                    pinWrongError = state.pinWrongError,
+                    onRequestBiometricUnlock = onRequestBiometricUnlock,
+                    onTogglePinPad = onTogglePinPad,
+                    onPinKey = onPinKey,
                 )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                    GlidingSegmentedTabs(
+                        items = listOf(
+                            OwnerSubTab.RETURNS to strings.ownerReturnsTab,
+                            OwnerSubTab.CREDITORS to strings.ownerCreditorsTab,
+                            OwnerSubTab.SHOP_DAILY to strings.ownerShopTab,
+                        ),
+                        selected = state.ownerSubTab,
+                        onSelect = onSelectSubTab,
+                    )
 
-                OwnerSubTab.CREDITORS -> CreditorsSection(
-                    state = state,
-                    onOpenAddCreditor = onOpenAddCreditor,
-                    onOpenAddCustomer = onOpenAddCustomer,
-                    onOpenLedgerAdjust = onOpenLedgerAdjust,
-                )
+                    DirectionalTabContent(targetState = state.ownerSubTab) { subTab ->
+                        when (subTab) {
+                            OwnerSubTab.RETURNS -> ReturnsSection(
+                                state = state,
+                                onOpenSnapReturn = onOpenSnapReturn,
+                                onToggleReturnCredited = onToggleReturnCredited,
+                            )
 
-                OwnerSubTab.SHOP_DAILY -> ShopDailySection(
-                    state = state,
-                    onOpenAddEditItem = onOpenAddEditItem,
-                    onAddShelf = onAddShelf,
-                    onMoveShelf = onMoveShelf,
-                    onSetTheme = onSetTheme,
-                    onSetLanguage = onSetLanguage,
-                    onSetSound = onSetSound,
-                    onOpenGlassSettings = onOpenGlassSettings,
-                    onChangePin = onChangePin,
-                    onSaveSyncConfig = onSaveSyncConfig,
-                    onSyncNow = onSyncNow,
-                )
+                            OwnerSubTab.CREDITORS -> CreditorsSection(
+                                state = state,
+                                onOpenAddCreditor = onOpenAddCreditor,
+                                onOpenAddCustomer = onOpenAddCustomer,
+                                onOpenLedgerAdjust = onOpenLedgerAdjust,
+                            )
+
+                            OwnerSubTab.SHOP_DAILY -> ShopDailySection(
+                                state = state,
+                                onOpenAddEditItem = onOpenAddEditItem,
+                                onAddShelf = onAddShelf,
+                                onMoveShelf = onMoveShelf,
+                                onSetTheme = onSetTheme,
+                                onSetLanguage = onSetLanguage,
+                                onSetSound = onSetSound,
+                                onOpenGlassSettings = onOpenGlassSettings,
+                                onPopulateMockData = onPopulateMockData,
+                                onChangePin = onChangePin,
+                                onSaveSyncConfig = onSaveSyncConfig,
+                                onSyncNow = onSyncNow,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -174,6 +193,7 @@ private fun OwnerVaultLockGate(
         modifier = Modifier
             .fillMaxWidth()
             .appGlassSurface(shape = RoundedCornerShape(28.dp), elevated = true)
+            .animateContentSize(spring(dampingRatio = 0.84f, stiffness = 360f))
             .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -499,6 +519,7 @@ private fun ShopDailySection(
     onSetLanguage: (AppLanguage) -> Unit,
     onSetSound: (Boolean) -> Unit,
     onOpenGlassSettings: () -> Unit,
+    onPopulateMockData: () -> Unit,
     onChangePin: (String) -> Unit,
     onSaveSyncConfig: (storeCode: String, url: String, key: String) -> Unit,
     onSyncNow: () -> Unit,
@@ -733,6 +754,19 @@ private fun ShopDailySection(
                     onClick = { onSetSound(!state.prefs.soundEnabled) },
                     containerColor = if (state.prefs.soundEnabled) colors.primary else colors.surfaceSubtle,
                     contentColor = if (state.prefs.soundEnabled) colors.primaryInk else colors.ink,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppText(text = "Mock Store Data", style = AppTheme.typography.bodyBold)
+                AppTonalPill(
+                    text = "Load Demo Pack",
+                    icon = AppIcons.Plus,
+                    onClick = onPopulateMockData,
                 )
             }
 

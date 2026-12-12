@@ -99,6 +99,22 @@ class InteractiveHighlight(
         drawContent()
     }
 
+    fun onPress(position: Offset) {
+        startPosition = position
+        animationScope.launch {
+            launch { pressProgressAnimation.animateTo(1f, pressProgressAnimationSpec) }
+            launch { positionAnimation.snapTo(position) }
+        }
+    }
+
+    fun onMove(position: Offset) {
+        animationScope.launch { positionAnimation.snapTo(position) }
+    }
+
+    fun onRelease() {
+        release()
+    }
+
     val gestureModifier: Modifier = Modifier.pointerInput(animationScope) {
         inspectDragGestures(
             onDragStart = { down ->

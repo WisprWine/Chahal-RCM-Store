@@ -219,6 +219,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         prefs.resetGlassConfig()
     }
 
+    fun populateMockData() {
+        viewModelScope.launch {
+            repo.populateMockData()
+            showToast("Rich mock store data loaded")
+        }
+    }
+
     fun setSearchQuery(query: String) {
         transient.update { it.copy(searchQuery = query) }
     }

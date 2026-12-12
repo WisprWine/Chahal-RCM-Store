@@ -35,7 +35,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledgerops.counter.core.backdrop.catalog.components.GlassNavConfig
+import com.ledgerops.counter.core.designsystem.AppIcons
 import com.ledgerops.counter.core.designsystem.AppPressScaleBox
+import com.ledgerops.counter.core.designsystem.AppPrimaryButton
 import com.ledgerops.counter.core.designsystem.AppText
 import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
@@ -45,8 +47,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Full-screen interactive Liquid Glass Playground overlay rendered inside the main backdrop layer
- * so the real floating LiquidBottomTabs bar stays visible and tunable live at the bottom.
+ * Full-screen interactive Liquid Glass Playground + Demo Sandbox overlay rendered inside
+ * the main backdrop layer so the real floating LiquidBottomTabs bar stays live at the bottom.
  */
 @Composable
 fun GlassSettingsScreen(
@@ -55,6 +57,7 @@ fun GlassSettingsScreen(
     onUpdateConfig: (GlassNavConfig) -> Unit,
     onResetConfig: () -> Unit,
     onSetTheme: (ThemePreference) -> Unit,
+    onPopulateMockData: () -> Unit,
     onClose: () -> Unit,
 ) {
     val colors = AppTheme.colors
@@ -67,7 +70,7 @@ fun GlassSettingsScreen(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp)
-            .padding(top = 12.dp, bottom = 120.dp),
+            .padding(top = 12.dp, bottom = 126.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Row(
@@ -86,19 +89,44 @@ fun GlassSettingsScreen(
             color = colors.inkMuted,
         )
 
-        // Live theme switcher inside playground to test both Dark & Light clarity
+        // One-tap Rich Mock Data Seeder for instant testing across every tab & flow
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .appGlassSurface(shape = RoundedCornerShape(22.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                AppText(text = "Test Dataset & Flows", style = AppTheme.typography.bodyBold)
+                AppText(
+                    text = "Load 14 packaged & loose items, multi-size packs, held baskets, bills, returns, suppliers & khata accounts.",
+                    style = AppTheme.typography.label,
+                    color = colors.inkMuted,
+                )
+            }
+            AppPrimaryButton(
+                text = "Load Rich Mock Store Data",
+                icon = AppIcons.Plus,
+                onClick = onPopulateMockData,
+                height = 46.dp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        // Preview Surface Mode
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .appGlassSurface(shape = RoundedCornerShape(18.dp), elevated = true)
-                .padding(14.dp),
+                .appGlassSurface(shape = RoundedCornerShape(20.dp))
+                .padding(16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 AppText(text = "Preview Surface Mode", style = AppTheme.typography.bodyBold)
                 AppText(
-                    text = "Scroll below to test bottom bar refraction",
+                    text = "Test clear glass over Dark or Light",
                     style = AppTheme.typography.label,
                     color = colors.inkMuted,
                 )
@@ -110,9 +138,11 @@ fun GlassSettingsScreen(
                     AppPressScaleBox(
                         onClick = { onSetTheme(pref) },
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (active) colors.primary else colors.surfaceSubtle)
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            .appGlassSurface(
+                                shape = CircleShape,
+                                fillColor = if (active) colors.primary else colors.surfaceSubtle,
+                            )
+                            .padding(horizontal = 13.dp, vertical = 7.dp),
                     ) {
                         AppText(
                             text = lbl,
@@ -128,9 +158,9 @@ fun GlassSettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .appGlassSurface(shape = RoundedCornerShape(16.dp), elevated = true)
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .appGlassSurface(shape = RoundedCornerShape(18.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             AppText(
                 text = "ACTIVE PRESET",
@@ -157,13 +187,13 @@ fun GlassSettingsScreen(
             )
         }
 
-        // Toggles & Sliders card
+        // Toggles & Sliders card (pure black + glassy border)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .appGlassSurface(shape = RoundedCornerShape(22.dp), elevated = true)
+                .appGlassSurface(shape = RoundedCornerShape(24.dp))
                 .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             GlassSwitchRow(
                 label = "Liquid Glass Nav Shader",
@@ -175,7 +205,7 @@ fun GlassSettingsScreen(
             GlassSliderRow(
                 label = "Surface Tint Opacity",
                 value = config.surfaceOpacity,
-                range = 0.02f..0.85f,
+                range = 0.01f..0.85f,
                 valueLabel = String.format(Locale.US, "%.2f", config.surfaceOpacity),
                 onValueChange = { onUpdateConfig(config.copy(surfaceOpacity = it)) },
             )
@@ -191,7 +221,7 @@ fun GlassSettingsScreen(
             GlassSliderRow(
                 label = "Lens Height",
                 value = config.lensHeightDp,
-                range = 0f..36f,
+                range = 0f..26f,
                 valueLabel = "${config.lensHeightDp.roundToInt()} dp",
                 onValueChange = { onUpdateConfig(config.copy(lensHeightDp = it)) },
             )
@@ -223,7 +253,7 @@ fun GlassSettingsScreen(
             GlassSliderRow(
                 label = "Puck Tint Opacity",
                 value = config.puckOpacity,
-                range = 0.02f..0.45f,
+                range = 0.01f..0.45f,
                 valueLabel = String.format(Locale.US, "%.2f", config.puckOpacity),
                 onValueChange = { onUpdateConfig(config.copy(puckOpacity = it)) },
             )
@@ -251,11 +281,11 @@ fun GlassSettingsScreen(
             )
         }
 
-        // Scrollable refraction test pattern swatches so user sees real elements passing behind the bar
+        // Refraction test strip below controls
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .appGlassSurface(shape = RoundedCornerShape(22.dp), elevated = true)
+                .appGlassSurface(shape = RoundedCornerShape(22.dp))
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -311,15 +341,16 @@ private fun GlassSwitchRow(
             modifier = Modifier
                 .width(52.dp)
                 .height(30.dp)
-                .clip(CircleShape)
-                .background(if (checked) colors.primary else colors.surfaceSubtle)
-                .border(0.7.dp, colors.cardBorder, CircleShape)
+                .appGlassSurface(
+                    shape = CircleShape,
+                    fillColor = if (checked) colors.primary else colors.surface,
+                )
                 .padding(horizontal = 3.dp),
             contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
         ) {
             Box(
                 modifier = Modifier
-                    .size(24.dp)
+                    .size(22.dp)
                     .clip(CircleShape)
                     .background(if (checked) colors.primaryInk else colors.inkMuted),
             )
@@ -381,7 +412,7 @@ private fun GlassSliderRow(
                         .fillMaxWidth()
                         .height(5.dp)
                         .clip(CircleShape)
-                        .background(colors.surfaceSubtle),
+                        .background(colors.cardBorder),
                 )
                 Box(
                     modifier = Modifier

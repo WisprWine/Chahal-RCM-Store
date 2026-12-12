@@ -66,6 +66,10 @@ class StoreRepository(
         DevSeedData.ensureSeeded(context, db, photoStorage)
     }
 
+    suspend fun populateMockData() {
+        DevSeedData.populateMockPack(db, photoStorage)
+    }
+
     suspend fun findByBarcode(barcode: String): BarcodeLookupResult? {
         val clean = barcode.trim()
         if (clean.isEmpty()) return null

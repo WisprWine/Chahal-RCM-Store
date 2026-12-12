@@ -93,24 +93,37 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** Specular black-glass card / pill surface styling matching Domchat dark aesthetic & crisp light surface. */
+/** Specular black-glass card / pill surface styling matching pure-black glassy rims & crisp light surface. */
 @Composable
 fun Modifier.appGlassSurface(
     shape: Shape,
     elevated: Boolean = false,
     fillColor: Color? = null,
-    borderWidth: Dp = 0.65.dp,
+    borderWidth: Dp = 0.85.dp,
 ): Modifier {
     val colors = AppTheme.colors
     val bg = fillColor ?: if (elevated) colors.surfaceElevated else colors.surface
     val borderBrush = Brush.verticalGradient(
         0.0f to colors.specularTop,
-        0.45f to colors.specularMid,
+        0.42f to colors.specularMid,
         1.0f to colors.specularBottom,
     )
     return this
         .clip(shape)
         .background(bg)
+        .then(
+            if (colors.isDark && fillColor == null) {
+                Modifier.background(
+                    Brush.verticalGradient(
+                        0.0f to Color.White.copy(alpha = 0.048f),
+                        0.32f to Color.White.copy(alpha = 0.012f),
+                        1.0f to Color.Transparent,
+                    ),
+                )
+            } else {
+                Modifier
+            },
+        )
         .border(width = borderWidth, brush = borderBrush, shape = shape)
 }
 
@@ -442,7 +455,8 @@ fun <T> GlidingSegmentedTabs(
                 .height(36.dp)
                 .appGlassSurface(
                     shape = RoundedCornerShape(10.dp),
-                    fillColor = if (colors.isDark) Color(0xFF1A1A22) else Color.White,
+                    fillColor = if (colors.isDark) Color(0xFF0A0A0D) else Color.White,
+                    borderWidth = 1.dp,
                 ),
         )
         Row(modifier = Modifier.fillMaxSize()) {
@@ -544,16 +558,16 @@ class OneUiScrollCollapseState(
 }
 
 @Composable
-fun rememberOneUiCollapseState(collapseRangeDp: Dp = 148.dp): OneUiScrollCollapseState {
+fun rememberOneUiCollapseState(collapseRangeDp: Dp = 96.dp): OneUiScrollCollapseState {
     val maxPx = with(LocalDensity.current) { collapseRangeDp.toPx() }
     return remember(maxPx) { OneUiScrollCollapseState(maxPx) }
 }
 
 /**
  * Domchat OneUI Collapsing Centered Header:
- * - Centered large Geist Serif title + optional clean subtitle
- * - Smooth 1:1 scroll collapse into compact top-left/centered top bar with 54.dp optical gradient fade edge
- * - Top-right utility circle buttons (Hold, Lock, Glass Playground, Display).
+ * - Centered Geist Serif title + optional clean subtitle
+ * - Zero bottom fade at rest so top cards/controls are NEVER hidden before scrolling
+ * - Smooth 1:1 scroll collapse into compact top bar with progressive optical gradient fade
  */
 @Composable
 fun OneUiCollapsingScaffold(
@@ -567,43 +581,54 @@ fun OneUiCollapsingScaffold(
     val colors = AppTheme.colors
     val density = LocalDensity.current
     val statusTopDp = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
-    val expandedHeightDp = 212.dp
+    val expandedHeightDp = if (subtitle.isNotBlank()) 164.dp else 142.dp
     val compactHeightDp = 56.dp
     val totalTravelDp = expandedHeightDp - compactHeightDp
 
     val f = collapseState.fraction
     val currentHeightDp = expandedHeightDp - totalTravelDp * f
     val expandedAlpha = (1f - (f / 0.50f)).coerceIn(0f, 1f)
-    val collapsedAlpha = ((f - 0.68f) / 0.32f).coerceIn(0f, 1f)
+    val collapsedAlpha = ((f - 0.62f) / 0.38f).coerceIn(0f, 1f)
+    // Critical fix: keep bottom optical fade invisible (0f) when at rest so unscrolled page controls stay 100% unobstructed!
+    val fadeGradientAlpha = ((f - 0.03f) / 0.28f).coerceIn(0f, 1f)
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .nestedScroll(collapseState.nestedScrollConnection),
     ) {
-        // Scrollable screen body
-        content(statusTopDp + currentHeightDp)
+        // Scrollable screen body starts cleanly below the header box
+        content(statusTopDp + currentHeightDp + 10.dp)
 
-        // Optical gradient fade beneath header (Domchat fadeHeight pattern)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(statusTopDp + currentHeightDp + 52.dp)
-                .drawBehind {
-                    val headerPx = with(density) { (statusTopDp + currentHeightDp).toPx() }
-                    val stop = (headerPx / size.height).coerceIn(0.1f, 0.85f)
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.0f to colors.background,
-                            stop to colors.background,
-                            (stop + (1f - stop) * 0.55f) to colors.background.copy(alpha = 0.72f),
-                            1.0f to Color.Transparent,
-                        ),
-                    )
-                },
-        )
+        // Header solid/optical backdrop strictly for the header region itself + progressive bottom scroll fade
+        if (fadeGradientAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(statusTopDp + currentHeightDp + 44.dp)
+                    .drawBehind {
+                        val headerPx = with(density) { (statusTopDp + currentHeightDp).toPx() }
+                        val stop = (headerPx / size.height).coerceIn(0.1f, 0.90f)
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to colors.background,
+                                stop to colors.background.copy(alpha = 0.96f),
+                                (stop + (1f - stop) * 0.55f) to colors.background.copy(alpha = 0.68f * fadeGradientAlpha),
+                                1.0f to Color.Transparent,
+                            ),
+                        )
+                    },
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(statusTopDp + currentHeightDp)
+                    .background(colors.background),
+            )
+        }
 
-        // Expanded OneUI centered display block
+        // Expanded OneUI centered display block + compact top bar
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -611,32 +636,44 @@ fun OneUiCollapsingScaffold(
                 .height(currentHeightDp)
                 .padding(horizontal = 22.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(top = 18.dp)
-                    .graphicsLayer {
-                        alpha = expandedAlpha
-                        translationY = -24.dp.toPx() * f
+            if (expandedAlpha > 0.01f) {
+                AnimatedContent(
+                    targetState = title to subtitle,
+                    transitionSpec = {
+                        (fadeIn(tween(240)) + slideInVertically(tween(240)) { it / 5 }) togetherWith
+                            (fadeOut(tween(160)) + slideOutVertically(tween(160)) { -it / 5 })
                     },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                AppText(
-                    text = title,
-                    style = AppTheme.typography.displayHero,
-                    color = colors.ink,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                )
-                if (subtitle.isNotBlank()) {
-                    AppText(
-                        text = subtitle,
-                        style = AppTheme.typography.body,
-                        color = colors.inkMuted,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                    )
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 12.dp)
+                        .graphicsLayer {
+                            alpha = expandedAlpha
+                            translationY = -20.dp.toPx() * f
+                        },
+                    label = "expandedHeaderTitle",
+                ) { (curTitle, curSub) ->
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        AppText(
+                            text = curTitle,
+                            style = AppTheme.typography.displayHero.copy(fontSize = 36.sp, lineHeight = 40.sp),
+                            color = colors.ink,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                        )
+                        if (curSub.isNotBlank()) {
+                            AppText(
+                                text = curSub,
+                                style = AppTheme.typography.body.copy(fontSize = 14.sp),
+                                color = colors.inkMuted,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -649,18 +686,29 @@ fun OneUiCollapsingScaffold(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppText(
-                    text = title,
-                    style = AppTheme.typography.title.copy(fontSize = 21.sp),
-                    color = colors.ink,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .weight(1f)
-                        .graphicsLayer {
-                            alpha = collapsedAlpha
-                            translationY = 6.dp.toPx() * (1f - collapsedAlpha)
-                        },
-                )
+                Box(modifier = Modifier.weight(1f)) {
+                    if (collapsedAlpha > 0.01f) {
+                        AnimatedContent(
+                            targetState = title,
+                            transitionSpec = {
+                                (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 }) togetherWith
+                                    (fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 3 })
+                            },
+                            modifier = Modifier.graphicsLayer {
+                                alpha = collapsedAlpha
+                                translationY = 6.dp.toPx() * (1f - collapsedAlpha)
+                            },
+                            label = "collapsedHeaderTitle",
+                        ) { curTitle ->
+                            AppText(
+                                text = curTitle,
+                                style = AppTheme.typography.title.copy(fontSize = 21.sp),
+                                color = colors.ink,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,

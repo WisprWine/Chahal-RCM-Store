@@ -8,9 +8,12 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -444,6 +447,10 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                         feedback.tap()
                                         viewModel.openGlassSettings()
                                     },
+                                    onPopulateMockData = {
+                                        feedback.confirm()
+                                        viewModel.populateMockData()
+                                    },
                                     onChangePin = {
                                         feedback.confirm()
                                         viewModel.updateOwnerPin(it)
@@ -464,7 +471,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     // Full-screen Liquid Glass Settings Overlay (kept inside layerBackdrop so live bar below refracts it!)
                     AnimatedVisibility(
                         visible = showGlassPlayground,
-                        enter = slideInVertically(tween(260)) { it / 8 } + fadeIn(tween(200)),
+                        enter = slideInVertically(spring(0.86f, 360f)) { it / 8 } + fadeIn(tween(200)),
                         exit = slideOutVertically(tween(220)) { it / 8 } + fadeOut(tween(160)),
                     ) {
                         GlassSettingsScreen(
@@ -473,6 +480,10 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                             onUpdateConfig = viewModel::updateGlassConfig,
                             onResetConfig = viewModel::resetGlassConfig,
                             onSetTheme = viewModel::setTheme,
+                            onPopulateMockData = {
+                                feedback.confirm()
+                                viewModel.populateMockData()
+                            },
                             onClose = viewModel::dismissSheet,
                         )
                     }
@@ -589,19 +600,12 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     ) {
                         navItems.forEach { (tab, label, icon) ->
                             val selected = state.activeTab == tab
-                            val tint = if (selected) colors.ink else colors.inkMuted
+                            val tint = colors.inkMuted
                             val pendingToBuy = if (tab == MainTab.TO_BUY) state.toBuyNotes.count { !it.bought } else 0
                             val heldBills = if (tab == MainTab.BILLS) state.heldBaskets.size else 0
                             val badge = pendingToBuy + heldBills
 
-                            LiquidBottomTab(
-                                onClick = {
-                                    if (state.activeTab != tab) {
-                                        feedback.tap()
-                                        viewModel.selectTab(tab)
-                                    }
-                                },
-                            ) {
+                            LiquidBottomTab {
                                 Box {
                                     AppIcon(
                                         imageVector = icon,
@@ -639,8 +643,12 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     modifier = Modifier.fillMaxSize(),
                 )
 
-                // Display Popover (Auto/Light/Dark + English/Punjabi)
-                if (state.displayMenuOpen) {
+                // Display Popover (Auto/Light/Dark + English/Punjabi + Quick Demo Data)
+                AnimatedVisibility(
+                    visible = state.displayMenuOpen,
+                    enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = spring(0.85f, 420f)) + slideInVertically(tween(200)) { -it / 10 },
+                    exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.95f, animationSpec = tween(140)),
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -656,7 +664,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                 .align(Alignment.TopEnd)
                                 .statusBarsPadding()
                                 .padding(top = 60.dp, end = 22.dp)
-                                .width(248.dp)
+                                .width(254.dp)
                                 .appGlassSurface(shape = popShape, elevated = true)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -689,6 +697,16 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                     feedback.tap()
                                     viewModel.setLanguage(lang)
                                 },
+                            )
+                            AppTonalPill(
+                                text = "Load Mock Store Data",
+                                icon = AppIcons.Plus,
+                                onClick = {
+                                    feedback.confirm()
+                                    viewModel.toggleDisplayMenu(false)
+                                    viewModel.populateMockData()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }

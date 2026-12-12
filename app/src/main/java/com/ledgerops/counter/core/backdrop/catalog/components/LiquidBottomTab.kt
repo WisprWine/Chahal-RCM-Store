@@ -1,19 +1,5 @@
-/*
- * Vendored from Kyant0/AndroidLiquidGlass (kmp branch)
- * https://github.com/Kyant0/AndroidLiquidGlass — Copyright 2025 Kyant0, Apache License 2.0
- * app/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/LiquidBottomTab.kt
- *
- * Not published as a library — ported straight from the catalog demo app that
- * showcases Kyant0/backdrop, source-only. Package renamed, imports repointed at
- * this app's vendored com.ledgerops.counter.core.backdrop, and
- * com.kyant.shapes.Capsule swapped for RoundedCornerShape(percent = 50) (the
- * lens effect only supports CornerBasedShape here — see GlassEffect.kt).
- *
- * Used directly by LiquidBottomTabs.kt — see that file for where it's wired in.
- */
 package com.ledgerops.counter.core.backdrop.catalog.components
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -27,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 internal val LocalLiquidBottomTabScale =
@@ -34,29 +22,26 @@ internal val LocalLiquidBottomTabScale =
 
 @Composable
 fun RowScope.LiquidBottomTab(
-    onClick: () -> Unit,
+    onClick: () -> Unit = {},
     modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     val scale = LocalLiquidBottomTabScale.current
+    // Tap + drag are handled cleanly by the parent LiquidBottomTabs gesture overlay so
+    // drags starting on any tab never collide with child clickables.
     Column(
         modifier
             .clip(RoundedCornerShape(percent = 50))
-            .clickable(
-                interactionSource = null,
-                indication = null,
-                role = Role.Tab,
-                onClick = onClick
-            )
+            .semantics { role = Role.Tab }
             .fillMaxHeight()
             .weight(1f)
             .graphicsLayer {
-                val scale = scale()
-                scaleX = scale
-                scaleY = scale
+                val s = scale()
+                scaleX = s
+                scaleY = s
             },
-        verticalArrangement = Arrangement.spacedBy(2f.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
-        content = content
+        content = content,
     )
 }

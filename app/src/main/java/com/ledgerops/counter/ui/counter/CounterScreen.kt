@@ -1,6 +1,7 @@
 package com.ledgerops.counter.ui.counter
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -231,6 +232,7 @@ fun CounterScreen(
                                 qty = qty,
                                 anchorModifier = flightController.modifierForAnchor(anchorKey),
                                 onTap = { onTapItem(entry, anchorKey) },
+                                modifier = Modifier.animateItem(),
                             )
                         }
                     }
@@ -308,6 +310,7 @@ fun CounterScreen(
                     anchorModifier = flightController.modifierForAnchor(anchorKey),
                     onTap = { onTapItem(entry, anchorKey) },
                     onDecrement = { onDecrementItem(entry, anchorKey) },
+                    modifier = Modifier.animateItem(),
                 )
             }
         }
@@ -404,6 +407,7 @@ private fun FastSellerFadeCard(
     qty: Int,
     anchorModifier: Modifier,
     onTap: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
     val item = entry.item
@@ -419,7 +423,8 @@ private fun FastSellerFadeCard(
     AppPressScaleBox(
         onClick = onTap,
         scaleOnPress = 0.96f,
-        modifier = anchorModifier
+        modifier = modifier
+            .then(anchorModifier)
             .width(134.dp)
             .height(176.dp)
             .appGlassSurface(shape = shape, elevated = true),
@@ -486,6 +491,7 @@ private fun TallBleedCounterCard(
     anchorModifier: Modifier,
     onTap: () -> Unit,
     onDecrement: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
     val strings = AppTheme.strings
@@ -514,7 +520,7 @@ private fun TallBleedCounterCard(
     )
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .aspectRatio(3f / 4.35f)
             .appGlassSurface(shape = shape, elevated = true)
@@ -594,7 +600,9 @@ private fun TallBleedCounterCard(
                     )
                     Spacer(Modifier.height(4.dp))
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(spring(dampingRatio = 0.80f, stiffness = 360f)),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
