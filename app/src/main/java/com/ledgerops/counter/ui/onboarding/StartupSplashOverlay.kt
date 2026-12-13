@@ -16,18 +16,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -37,26 +35,31 @@ import androidx.compose.ui.util.lerp
 import com.ledgerops.counter.R
 import com.ledgerops.counter.core.designsystem.AppText
 import com.ledgerops.counter.core.designsystem.AppTheme
-import com.ledgerops.counter.core.designsystem.appGlassSurface
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.random.Random
 
-private data class SplashMote(
-    val angleRad: Float,
-    val orbitScale: Float,
-    val spinRad: Float,
+private data class SplashDustParticle(
+    val startAngle: Float,
+    val startDistFactor: Float,
+    val targetAngle: Float,
+    val targetRadiusFactor: Float,
+    val swirlRad: Float,
     val radiusDp: Float,
-    val isEmerald: Boolean,
+    val peakAlpha: Float,
+    val delayFrac: Float,
 )
 
 /**
- * Signature Chahal launch reveal:
- * 1) Ambient emerald/white breathing aura + 84 micro-particles spiraling into a sculptural "C" emblem
- * 2) Liquid-glass "C" arc sweeps with an orbital optical glint & concentric refraction ripple
- * 3) Geist Serif "Chahal" wordmark contracts smoothly from wide editorial tracking with soft glow
- * 4) Weightless iris zoom-dissolve unveiling Onboarding or Counter with zero hard cut
+ * Pure sculptural Chahal launch reveal:
+ * - Zero boxes, zero borders, zero badges, zero colored aura blobs.
+ * - 210 pure-white micro-particles swirl organically inward across the dark canvas and condense
+ *   into the frameless sculptural glass "C" emblem.
+ * - A single crisp diagonal white specular sheen glides across the glass curvature as the
+ *   Geist Serif "Chahal" wordmark settles effortlessly into place.
  */
 @Composable
 fun StartupSplashOverlay(
@@ -73,33 +76,46 @@ fun StartupSplashOverlay(
     val exitScale = remember { Animatable(1f) }
 
     LaunchedEffect(Unit) {
-        progress.animateTo(1f, tween(durationMillis = 1320, easing = FastOutSlowInEasing))
-        delay(220L)
-        exitScale.animateTo(1.07f, tween(durationMillis = 360, easing = FastOutSlowInEasing))
+        progress.animateTo(1f, tween(durationMillis = 1380, easing = FastOutSlowInEasing))
+        delay(180L)
+        exitScale.animateTo(1.045f, tween(durationMillis = 320, easing = FastOutSlowInEasing))
     }
     LaunchedEffect(Unit) {
-        delay(1480L)
-        exitAlpha.animateTo(0f, tween(durationMillis = 340, easing = LinearEasing))
+        delay(1520L)
+        exitAlpha.animateTo(0f, tween(durationMillis = 300, easing = LinearEasing))
         onFinished()
     }
 
-    val motes = remember {
-        List(84) { i ->
-            val a = (i.toFloat() / 84f) * (2f * PI.toFloat()) + (i % 7) * 0.11f
-            SplashMote(
-                angleRad = a,
-                orbitScale = 0.62f + (i % 8) * 0.06f,
-                spinRad = if (i % 2 == 0) 1.85f else -1.35f,
-                radiusDp = 0.85f + (i % 5) * 0.36f,
-                isEmerald = i % 3 == 0,
+    val particles = remember {
+        val rng = Random(20261213L)
+        List(210) {
+            val angle = rng.nextFloat() * (2f * PI.toFloat())
+            // Bias target positions around the C-arc silhouette (opening on the right around 0 rad)
+            val cArcAngle = lerp(0.55f, (2f * PI.toFloat()) - 0.55f, rng.nextFloat())
+            SplashDustParticle(
+                startAngle = angle,
+                startDistFactor = 0.24f + rng.nextFloat() * 0.44f,
+                targetAngle = cArcAngle,
+                targetRadiusFactor = 0.65f + rng.nextFloat() * 0.35f,
+                swirlRad = (0.75f + rng.nextFloat() * 1.35f) * if (rng.nextBoolean()) 1f else -1f,
+                radiusDp = 0.38f + rng.nextFloat() * 0.98f,
+                peakAlpha = 0.32f + rng.nextFloat() * 0.62f,
+                delayFrac = rng.nextFloat() * 0.16f,
             )
         }
     }
 
     val p = progress.value
-    val titleT = ((p - 0.36f) / 0.44f).coerceIn(0f, 1f)
-    val subT = ((p - 0.56f) / 0.34f).coerceIn(0f, 1f)
-    val letterSpacingSp = lerp(11f, 0f, 1f - (1f - titleT) * (1f - titleT))
+    val logoT = ((p - 0.16f) / 0.44f).coerceIn(0f, 1f)
+    val logoEase = 1f - (1f - logoT).pow(3)
+    val sheenT = ((p - 0.34f) / 0.46f).coerceIn(0f, 1f)
+    val titleT = ((p - 0.38f) / 0.44f).coerceIn(0f, 1f)
+    val titleEase = 1f - (1f - titleT).pow(3)
+    val letterSpacingSp = lerp(5.5f, -0.4f, titleEase)
+
+    // Always open on pure pitch obsidian in Dark Mode so the black-backed glass "C" blends framelessly.
+    val canvasBg = if (colors.isDark) Color.Black else colors.background
+    val particleColor = if (colors.isDark) Color.White else Color(0xFF141413)
 
     Box(
         modifier = modifier
@@ -109,158 +125,115 @@ fun StartupSplashOverlay(
                 scaleX = exitScale.value
                 scaleY = exitScale.value
             }
-            .background(colors.background)
+            .background(canvasBg)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = {
-                    if (progress.value > 0.42f) {
+                    if (progress.value > 0.48f) {
                         onFinished()
                     }
                 },
             ),
         contentAlignment = Alignment.Center,
     ) {
+        // Full-screen pure-white micro-particle coalescence field
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f - 28.dp.toPx()
+            val maxExtent = size.minDimension
+            val targetR = 46.dp.toPx()
+
+            particles.forEach { pt ->
+                val local = ((p - pt.delayFrac) / 0.56f).coerceIn(0f, 1f)
+                if (local > 0f && local < 1f) {
+                    val ease = 1f - (1f - local).pow(3)
+                    val startR = maxExtent * pt.startDistFactor
+                    val curR = lerp(startR, targetR * pt.targetRadiusFactor, ease)
+                    val curAngle = lerp(pt.startAngle, pt.targetAngle, ease) + (1f - ease) * pt.swirlRad
+                    val x = cx + cos(curAngle) * curR
+                    val y = cy + sin(curAngle) * curR
+
+                    val fadeIn = (local / 0.16f).coerceIn(0f, 1f)
+                    val fadeOut = if (local > 0.64f) 1f - ((local - 0.64f) / 0.36f).coerceIn(0f, 1f) else 1f
+                    val alpha = pt.peakAlpha * fadeIn * fadeOut
+                    if (alpha > 0.01f) {
+                        drawCircle(
+                            color = particleColor.copy(alpha = alpha),
+                            radius = pt.radiusDp.dp.toPx() * lerp(1.1f, 0.45f, ease),
+                            center = Offset(x, y),
+                        )
+                    }
+                }
+            }
+        }
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
+            // Frameless sculptural glass "C" emblem — ZERO box border in Dark Mode!
             Box(
-                modifier = Modifier.size(220.dp),
+                modifier = Modifier
+                    .size(144.dp)
+                    .graphicsLayer {
+                        alpha = logoEase
+                        val sc = lerp(0.84f, 1f, logoEase)
+                        scaleX = sc
+                        scaleY = sc
+                    }
+                    .then(
+                        if (!colors.isDark) {
+                            Modifier
+                                .clip(CircleShape)
+                                .background(Color.Black)
+                        } else {
+                            Modifier
+                        },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
-                Canvas(modifier = Modifier.size(220.dp)) {
-                    val cx = size.width / 2f
-                    val cy = size.height / 2f
-                    val arcR = 46.dp.toPx()
-                    val baseInk = if (colors.isDark) Color.White else colors.ink
+                Image(
+                    painter = painterResource(id = R.drawable.chahal_emblem),
+                    contentDescription = strings.storeName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
 
-                    // Deep breathing ambient aura
-                    val auraIn = (p / 0.45f).coerceIn(0f, 1f)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            0.0f to colors.price.copy(alpha = 0.24f * auraIn),
-                            0.48f to colors.price.copy(alpha = 0.09f * auraIn),
-                            1.0f to Color.Transparent,
-                            center = Offset(cx, cy),
-                            radius = size.minDimension * 0.50f,
-                        ),
-                        radius = size.minDimension * 0.50f,
-                        center = Offset(cx, cy),
-                    )
-
-                    // 84 converging constellation motes pulling into the "C" arc
-                    val swarmT = (p / 0.62f).coerceIn(0f, 1f)
-                    val swarmEase = 1f - (1f - swarmT) * (1f - swarmT) * (1f - swarmT)
-                    val moteAlphaFade = if (p > 0.52f) 1f - ((p - 0.52f) / 0.30f).coerceIn(0f, 1f) else (p / 0.14f).coerceIn(0f, 1f)
-                    if (moteAlphaFade > 0.01f) {
-                        val maxR = size.minDimension * 0.49f
-                        motes.forEach { m ->
-                            val r = lerp(maxR * m.orbitScale, arcR * 1.02f, swarmEase)
-                            val theta = m.angleRad + (1f - swarmEase) * m.spinRad
-                            val x = cx + cos(theta) * r
-                            val y = cy + sin(theta) * r
-                            val dotColor = if (m.isEmerald) colors.price else baseInk
-                            drawCircle(
-                                color = dotColor.copy(alpha = moteAlphaFade * if (m.isEmerald) 0.88f else 0.72f),
-                                radius = m.radiusDp.dp.toPx() * lerp(1.15f, 0.50f, swarmEase),
-                                center = Offset(x, y),
-                            )
-                        }
-                    }
-
-                    // Dual concentric optical refraction shockwave rings
-                    listOf(0.36f to 0.54f, 0.48f to 0.50f).forEach { (startP, span) ->
-                        if (p > startP) {
-                            val rt = ((p - startP) / span).coerceIn(0f, 1f)
-                            val rr = lerp(arcR * 0.96f, size.minDimension * 0.49f, rt)
-                            val ra = (1f - rt) * 0.36f
-                            drawCircle(
-                                color = baseInk.copy(alpha = ra),
-                                radius = rr,
-                                center = Offset(cx, cy),
-                                style = Stroke(width = lerp(1.8.dp.toPx(), 0.4.dp.toPx(), rt)),
-                            )
-                        }
-                    }
-
-                    // Orbital specular refraction halo ring sweeping smoothly around the sculptural glass C icon
-                    val arcT = ((p - 0.14f) / 0.44f).coerceIn(0f, 1f)
-                    val arcEase = 1f - (1f - arcT) * (1f - arcT)
-                    if (arcEase > 0f) {
-                        val ringR = 66.dp.toPx()
-                        drawArc(
-                            brush = Brush.sweepGradient(
-                                0.0f to Color.Transparent,
-                                0.35f to colors.price.copy(alpha = 0.85f),
-                                0.72f to baseInk.copy(alpha = 0.75f),
-                                1.0f to Color.Transparent,
-                                center = Offset(cx, cy),
+                // Single clean diagonal specular light sweep across the sculptural glass
+                if (sheenT > 0.01f && sheenT < 0.99f) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val bandW = size.width * 0.34f
+                        val x = lerp(-bandW, size.width + bandW, sheenT)
+                        val glintAlpha = sin(sheenT * PI.toFloat()) * 0.22f
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = glintAlpha),
+                                    Color.Transparent,
+                                ),
+                                start = Offset(x - bandW, 0f),
+                                end = Offset(x + bandW, size.height),
                             ),
-                            startAngle = -90f + p * 220f,
-                            sweepAngle = 260f * arcEase,
-                            useCenter = false,
-                            topLeft = Offset(cx - ringR, cy - ringR),
-                            size = Size(ringR * 2f, ringR * 2f),
-                            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
                         )
                     }
                 }
-
-                // Real sculptural glass "C" app emblem blooming smoothly into view
-                val logoT = ((p - 0.12f) / 0.40f).coerceIn(0f, 1f)
-                val logoEase = 1f - (1f - logoT) * (1f - logoT) * (1f - logoT)
-                Box(
-                    modifier = Modifier
-                        .size(116.dp)
-                        .graphicsLayer {
-                            alpha = logoEase
-                            val sc = lerp(0.76f, 1f, logoEase)
-                            scaleX = sc
-                            scaleY = sc
-                        }
-                        .appGlassSurface(
-                            shape = RoundedCornerShape(30.dp),
-                            elevated = true,
-                            fillColor = Color.Black,
-                            borderWidth = 0.85.dp,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.chahal_emblem),
-                        contentDescription = strings.storeName,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
             }
-
-            Spacer(Modifier.height(8.dp))
-
-            AppText(
-                text = strings.storeName,
-                style = AppTheme.typography.displayHero.copy(
-                    fontSize = 44.sp,
-                    lineHeight = 48.sp,
-                    letterSpacing = letterSpacingSp.sp,
-                ),
-                color = colors.ink,
-                modifier = Modifier.graphicsLayer {
-                    alpha = titleT
-                    translationY = (1f - titleT) * 26f
-                },
-            )
 
             Spacer(Modifier.height(10.dp))
 
             AppText(
-                text = "COUNTER · STOCK · LEDGER",
-                style = AppTheme.typography.label.copy(letterSpacing = 2.6.sp),
-                color = colors.inkMuted,
+                text = strings.storeName,
+                style = AppTheme.typography.displayHero.copy(
+                    fontSize = 42.sp,
+                    lineHeight = 46.sp,
+                    letterSpacing = letterSpacingSp.sp,
+                ),
+                color = colors.ink,
                 modifier = Modifier.graphicsLayer {
-                    alpha = subT
-                    translationY = (1f - subT) * 14f
+                    alpha = titleEase
+                    translationY = (1f - titleEase) * 18f
                 },
             )
         }

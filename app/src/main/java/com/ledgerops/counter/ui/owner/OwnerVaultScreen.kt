@@ -77,6 +77,7 @@ import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
 import com.ledgerops.counter.core.designsystem.DirectionalTabContent
 import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
+import com.ledgerops.counter.core.designsystem.RollingCounterText
 import com.ledgerops.counter.core.designsystem.ThemePreference
 import com.ledgerops.counter.core.designsystem.appGlassSurface
 import com.ledgerops.counter.ui.ActiveSheet
@@ -212,13 +213,6 @@ private fun OwnerVaultLockGate(
     val colors = AppTheme.colors
     val strings = AppTheme.strings
     val pinShake = remember { Animatable(0f) }
-    val pulse = rememberInfiniteTransition(label = "vaultPulse")
-    val glowAlpha by pulse.animateFloat(
-        initialValue = 0.14f,
-        targetValue = 0.34f,
-        animationSpec = infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Reverse),
-        label = "vaultGlow",
-    )
 
     LaunchedEffect(pinWrongError) {
         if (pinWrongError) {
@@ -238,31 +232,16 @@ private fun OwnerVaultLockGate(
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Box(
-            modifier = Modifier.size(96.dp),
+            modifier = Modifier
+                .size(66.dp)
+                .appGlassSurface(shape = CircleShape, elevated = true),
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        0.0f to colors.price.copy(alpha = glowAlpha),
-                        1.0f to Color.Transparent,
-                        center = Offset(size.width / 2f, size.height / 2f),
-                        radius = size.minDimension * 0.50f,
-                    ),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(66.dp)
-                    .appGlassSurface(shape = CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                AppIcon(
-                    imageVector = if (showPinPad) AppIcons.Lock else AppIcons.Fingerprint,
-                    tint = colors.ink,
-                    size = 28.dp,
-                )
-            }
+            AppIcon(
+                imageVector = if (showPinPad) AppIcons.Lock else AppIcons.Fingerprint,
+                tint = colors.ink,
+                size = 28.dp,
+            )
         }
 
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -592,7 +571,12 @@ private fun ShopDailySection(
                     .padding(horizontal = 18.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                AppText(text = "₹$totalToday", style = AppTheme.typography.kpiHero, color = colors.price)
+                RollingCounterText(
+                    count = totalToday,
+                    formatter = { "₹$it" },
+                    style = AppTheme.typography.kpiHero,
+                    color = colors.price,
+                )
                 AppSettingsDivider(horizontalInset = 0.dp)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     KpiFlatStat(label = strings.cashInBox, value = "₹$cashToday")

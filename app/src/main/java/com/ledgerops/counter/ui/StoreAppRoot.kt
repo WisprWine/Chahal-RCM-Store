@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
@@ -21,6 +22,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -280,10 +282,21 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                         forceTopFade = activeTabScrolled,
                         actions = {
                             if (state.activeTab == MainTab.COUNTER && (state.basket.isNotEmpty() || state.heldBaskets.isNotEmpty())) {
+                                val holdBounce = remember { Animatable(1f) }
+                                LaunchedEffect(state.heldBaskets.size) {
+                                    if (state.heldBaskets.isNotEmpty()) {
+                                        holdBounce.snapTo(1.18f)
+                                        holdBounce.animateTo(1f, spring(dampingRatio = 0.56f, stiffness = 420f))
+                                    }
+                                }
                                 AppIconCircleButton(
                                     icon = AppIcons.Hold,
                                     contentDescription = strings.hold,
                                     badgeCount = state.heldBaskets.size,
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = holdBounce.value
+                                        scaleY = holdBounce.value
+                                    },
                                     onClick = {
                                         if (state.basket.isNotEmpty()) {
                                             feedback.confirm()
@@ -580,11 +593,15 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                     blurRadius = 5f,
                                 )
                             } else {
-                                null
+                                TextShadow(
+                                    color = Color.White.copy(alpha = 0.86f),
+                                    offset = Offset(0f, 0.5f),
+                                    blurRadius = 5f,
+                                )
                             }
                         }
                         val secondaryIslandText =
-                            if (colors.isDark) Color.White.copy(alpha = 0.78f) else Color(0xFF2E2D2A)
+                            if (colors.isDark) Color.White.copy(alpha = 0.78f) else Color(0xFF232220)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -699,7 +716,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     val navItems = allNavItems.filter { it.first in visibleTabs }
                     val selectedIndex = visibleTabs.indexOf(state.activeTab).coerceIn(0, (navItems.lastIndex).coerceAtLeast(0))
                     val navInactiveTint =
-                        if (colors.isDark) Color.White.copy(alpha = 0.78f) else Color(0xFF2E2D2A)
+                        if (colors.isDark) Color.White.copy(alpha = 0.78f) else Color(0xFF262522)
                     val navTextShadow = remember(colors.isDark) {
                         if (colors.isDark) {
                             TextShadow(
@@ -708,7 +725,11 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                 blurRadius = 5f,
                             )
                         } else {
-                            null
+                            TextShadow(
+                                color = Color.White.copy(alpha = 0.84f),
+                                offset = Offset(0f, 0.5f),
+                                blurRadius = 4f,
+                            )
                         }
                     }
 
@@ -1184,16 +1205,16 @@ private fun Modifier.liquidGlassCapsuleSurface(
 ): Modifier {
     val fillTint =
         if (isDark) Color(0xFF060608).copy(alpha = config.surfaceOpacity.coerceIn(0.01f, 0.90f))
-        else Color(0xFFF6F5F1).copy(alpha = config.surfaceOpacity.coerceIn(0.06f, 0.28f))
+        else Color(0xFFFAF9F7).copy(alpha = (config.surfaceOpacity + 0.38f).coerceIn(0.48f, 0.72f))
     return drawBackdrop(
         backdrop = backdrop,
         shape = { CircleShape },
         effects = {
             if (config.enabled) {
                 colorControls(
-                    brightness = if (isDark) -0.10f else 0f,
-                    contrast = if (isDark) 0.86f else 0.96f,
-                    saturation = config.vibrancy,
+                    brightness = if (isDark) -0.10f else 0.30f,
+                    contrast = if (isDark) 0.86f else 0.56f,
+                    saturation = if (isDark) config.vibrancy else (config.vibrancy * 0.60f).coerceIn(0.85f, 1.45f),
                 )
                 val clampedBlur = config.blurRadiusDp.coerceIn(0f, 6f)
                 if (clampedBlur > 0.15f) {
@@ -1218,14 +1239,14 @@ private fun Modifier.liquidGlassCapsuleSurface(
                 blurRadius = 1.dp,
                 alpha = config.highlightOpacity.coerceIn(0f, 1f),
                 style = HighlightStyle.Default(
-                    color = Color.White.copy(alpha = if (isDark) 0.58f else 0.92f),
+                    color = Color.White.copy(alpha = if (isDark) 0.58f else 0.96f),
                 ),
             )
         },
         shadow = {
             Shadow(
-                radius = 20.dp,
-                color = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.10f),
+                radius = if (isDark) 20.dp else 18.dp,
+                color = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.11f),
             )
         },
         onDrawSurface = {
@@ -1240,13 +1261,15 @@ private fun Modifier.liquidGlassCapsuleSurface(
                         )
                     } else {
                         listOf(
-                            Color.White.copy(alpha = 0.16f),
-                            Color.Transparent,
+                            Color.White.copy(alpha = 0.36f),
+                            Color.White.copy(alpha = 0.10f),
                         )
                     },
                 ),
             )
         },
+    ).then(
+        if (!isDark) Modifier.border(0.75.dp, Color(0x1E141413), CircleShape) else Modifier,
     )
 }
 

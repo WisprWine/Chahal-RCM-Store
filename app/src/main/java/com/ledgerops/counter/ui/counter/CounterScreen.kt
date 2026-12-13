@@ -306,8 +306,9 @@ fun CounterScreen(
                         style = AppTheme.typography.title.copy(fontSize = 20.sp),
                     )
                 }
-                AppText(
-                    text = "${filteredItems.size} ${if (filteredItems.size == 1) strings.itemSingular else strings.itemPlural}",
+                RollingCounterText(
+                    count = filteredItems.size,
+                    formatter = { "$it ${if (it == 1) strings.itemSingular else strings.itemPlural}" },
                     style = AppTheme.typography.mono,
                     color = colors.inkMuted,
                 )
@@ -585,15 +586,15 @@ private fun FastSellerFadeCard(
                 val popAlpha = if (pop < 0.22f) (pop / 0.22f) else 1f - ((pop - 0.22f) / 0.78f)
                 AppBadge(
                     text = "+₹$displayPrice",
-                    color = colors.price,
-                    textColor = Color.White,
-                    glassBorder = false,
+                    color = if (colors.isDark) Color.Black else Color.White,
+                    textColor = if (colors.isDark) Color.White else colors.ink,
+                    glassBorder = true,
                     modifier = Modifier
                         .align(Alignment.Center)
                         .graphicsLayer {
                             alpha = popAlpha.coerceIn(0f, 1f)
                             translationY = -36.dp.toPx() * pop
-                            val sc = lerp(0.84f, 1.06f, (pop * 2.4f).coerceAtMost(1f))
+                            val sc = lerp(0.86f, 1.06f, (pop * 2.4f).coerceAtMost(1f))
                             scaleX = sc
                             scaleY = sc
                         },
@@ -636,6 +637,7 @@ private fun TallBleedCounterCard(
     val scope = rememberCoroutineScope()
     val sheenSweep = remember { Animatable(1.6f) }
     val popProgress = remember { Animatable(1f) }
+    val cardKick = remember { Animatable(1f) }
     var lastPopPositive by remember { mutableStateOf(true) }
     val glowBorder by animateFloatAsState(
         targetValue = if (qty > 0) 1f else 0f,
@@ -646,6 +648,10 @@ private fun TallBleedCounterCard(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(3f / 4.35f)
+            .graphicsLayer {
+                scaleX = cardKick.value
+                scaleY = cardKick.value
+            }
             .appGlassSurface(shape = shape, elevated = true)
             .then(
                 if (glowBorder > 0.05f) {
@@ -670,6 +676,10 @@ private fun TallBleedCounterCard(
                     scope.launch {
                         popProgress.snapTo(0f)
                         popProgress.animateTo(1f, tween(660, easing = FastOutSlowInEasing))
+                    }
+                    scope.launch {
+                        cardKick.snapTo(1.028f)
+                        cardKick.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 420f))
                     }
                 }
                 onTap()
@@ -835,18 +845,17 @@ private fun TallBleedCounterCard(
                     }
                 }
 
-                // Diagonal glossy shimmer sweep on item add
+                // Diagonal pure-white crystal shimmer sweep on item add
                 val s = sheenSweep.value
                 if (s in -0.34f..1.52f) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        val bandW = size.width * 0.40f
+                        val bandW = size.width * 0.38f
                         val x = lerp(-bandW, size.width + bandW, s)
                         drawRect(
                             brush = Brush.linearGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    colors.price.copy(alpha = 0.20f),
-                                    Color.White.copy(alpha = 0.26f),
+                                    Color.White.copy(alpha = 0.24f),
                                     Color.Transparent,
                                 ),
                                 start = Offset(x - bandW, 0f),
@@ -860,18 +869,18 @@ private fun TallBleedCounterCard(
                 val pop = popProgress.value
                 if (pop < 0.99f) {
                     val popAlpha = if (pop < 0.20f) (pop / 0.20f) else 1f - ((pop - 0.20f) / 0.80f)
-                    val travelDp = if (lastPopPositive) -46.dp else 22.dp
+                    val travelDp = if (lastPopPositive) -44.dp else 20.dp
                     AppBadge(
                         text = if (lastPopPositive) "+₹$minPrice" else "-₹$minPrice",
-                        color = if (lastPopPositive) colors.price else colors.danger,
-                        textColor = Color.White,
-                        glassBorder = false,
+                        color = if (colors.isDark) Color.Black else Color.White,
+                        textColor = if (lastPopPositive) colors.price else colors.danger,
+                        glassBorder = true,
                         modifier = Modifier
                             .align(Alignment.Center)
                             .graphicsLayer {
                                 alpha = popAlpha.coerceIn(0f, 1f)
                                 translationY = travelDp.toPx() * pop
-                                val sc = lerp(0.82f, 1.10f, (pop * 2.5f).coerceAtMost(1f))
+                                val sc = lerp(0.84f, 1.08f, (pop * 2.5f).coerceAtMost(1f))
                                 scaleX = sc
                                 scaleY = sc
                             },

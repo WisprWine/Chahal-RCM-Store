@@ -243,19 +243,22 @@ private fun ToBuyLedgerRow(
 
         Box(contentAlignment = Alignment.Center) {
             val sp = sparkBurst.value
+            val sparkColor = if (colors.isDark) Color.White else Color(0xFF141413)
             if (sp < 0.99f) {
-                Canvas(modifier = Modifier.size(72.dp)) {
+                Canvas(modifier = Modifier.size(86.dp)) {
                     val cx = size.width / 2f
                     val cy = size.height / 2f
-                    val eased = 1f - (1f - sp) * (1f - sp)
+                    val eased = 1f - (1f - sp) * (1f - sp) * (1f - sp)
                     val fade = 1f - sp
-                    repeat(20) { i ->
-                        val a = (i.toFloat() / 20f) * (2f * PI.toFloat())
-                        val r = lerp(12.dp.toPx(), 34.dp.toPx(), eased)
+                    repeat(36) { i ->
+                        val a = (i.toFloat() / 36f) * (2f * PI.toFloat()) + (i % 5) * 0.08f
+                        val distScale = 0.72f + (i % 4) * 0.14f
+                        val r = lerp(10.dp.toPx(), 40.dp.toPx() * distScale, eased)
+                        val theta = a + eased * 0.22f * if (i % 2 == 0) 1f else -1f
                         drawCircle(
-                            color = if (i % 2 == 0) colors.price.copy(alpha = fade) else Color.White.copy(alpha = fade * 0.9f),
-                            radius = (1.6f * (1f - sp * 0.5f)).dp.toPx(),
-                            center = Offset(cx + cos(a) * r, cy + sin(a) * r),
+                            color = sparkColor.copy(alpha = fade * (0.55f + (i % 3) * 0.18f)),
+                            radius = (0.75f + (i % 4) * 0.32f).dp.toPx() * (1f - sp * 0.45f),
+                            center = Offset(cx + cos(theta) * r, cy + sin(theta) * r - sp * 6.dp.toPx()),
                         )
                     }
                 }
@@ -267,7 +270,7 @@ private fun ToBuyLedgerRow(
                     if (!entry.bought) {
                         scope.launch {
                             sparkBurst.snapTo(0f)
-                            sparkBurst.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+                            sparkBurst.animateTo(1f, tween(620, easing = FastOutSlowInEasing))
                         }
                     }
                     onToggle()

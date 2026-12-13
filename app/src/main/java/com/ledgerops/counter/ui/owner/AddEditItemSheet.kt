@@ -1,9 +1,18 @@
 package com.ledgerops.counter.ui.owner
 
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,10 +37,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.ledgerops.counter.core.database.PricingType
 import com.ledgerops.counter.core.database.ShelfEntity
@@ -41,6 +53,7 @@ import com.ledgerops.counter.core.designsystem.AppLanguage
 import com.ledgerops.counter.core.designsystem.AppPressScaleBox
 import com.ledgerops.counter.core.designsystem.AppPrimaryButton
 import com.ledgerops.counter.core.designsystem.AppSettingsDivider
+import com.ledgerops.counter.core.designsystem.AppSettingsGroup
 import com.ledgerops.counter.core.designsystem.AppSheetHeader
 import com.ledgerops.counter.core.designsystem.AppSheetOverlay
 import com.ledgerops.counter.core.designsystem.AppText
@@ -50,13 +63,10 @@ import com.ledgerops.counter.core.designsystem.AppTonalPill
 import com.ledgerops.counter.core.designsystem.DirectionalTabContent
 import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
 import com.ledgerops.counter.core.designsystem.appGlassSurface
-import com.ledgerops.counter.core.designsystem.directionalSlideTransform
+import com.ledgerops.counter.core.designsystem.horizontalEdgeFade
 import com.ledgerops.counter.ui.ActiveSheet
 import java.io.File
 import kotlin.math.roundToInt
-
-private enum class ItemFormCategory { PACKAGED, LOOSE }
-private enum class PackagedVariantMode { SINGLE, VARIANTS }
 
 @Composable
 fun AddEditItemSheet(
@@ -98,12 +108,8 @@ fun AddEditItemSheet(
         var favorite by remember(existing?.item?.id) { mutableStateOf(existing?.item?.favorite ?: false) }
         var barcode by remember(existing?.item?.id) { mutableStateOf(existing?.item?.barcode ?: "") }
 
-        val initialType = existing?.item?.pricingType ?: PricingType.SINGLE
-        var formCategory by remember(existing?.item?.id) {
-            mutableStateOf(if (initialType == PricingType.LOOSE) ItemFormCategory.LOOSE else ItemFormCategory.PACKAGED)
-        }
-        var packagedMode by remember(existing?.item?.id) {
-            mutableStateOf(if (initialType == PricingType.VARIANTS) PackagedVariantMode.VARIANTS else PackagedVariantMode.SINGLE)
+        var pricingType by remember(existing?.item?.id) {
+            mutableStateOf(existing?.item?.pricingType ?: PricingType.SINGLE)
         }
         var sellingPriceText by remember(existing?.item?.id) {
             mutableStateOf(existing?.item?.sellingPrice?.toString() ?: "")
@@ -113,6 +119,21 @@ fun AddEditItemSheet(
         }
         var unitLabel by remember(existing?.item?.id) { mutableStateOf(existing?.item?.unitLabel ?: "") }
         var confirmDelete by remember(existing?.item?.id) { mutableStateOf(false) }
+
+        val hasOptionalDataInitially = remember(existing?.item?.id) {
+            existing != null && (
+                existing.item.altNames.isNotBlank() ||
+                    existing.item.wholesaleCost != null ||
+                    !existing.item.barcode.isNullOrBlank() ||
+                    existing.item.favorite
+                )
+        }
+        var moreExpanded by remember(existing?.item?.id) { mutableStateOf(hasOptionalDataInitially) }
+        val chevronDeg by animateFloatAsState(
+            targetValue = if (moreExpanded) 180f else 0f,
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = 400f),
+            label = "moreDetailsChevron",
+        )
 
         val variantRows = remember(existing?.item?.id) {
             mutableStateListOf<Pair<String, String>>().apply {
@@ -135,14 +156,7 @@ fun AddEditItemSheet(
             val scanned = sheet.scannedBarcode
             if (!scanned.isNullOrBlank()) {
                 barcode = scanned
-            }
-        }
-
-        val resolvedPricingType = when (formCategory) {
-            ItemFormCategory.LOOSE -> PricingType.LOOSE
-            ItemFormCategory.PACKAGED -> when (packagedMode) {
-                PackagedVariantMode.SINGLE -> PricingType.SINGLE
-                PackagedVariantMode.VARIANTS -> PricingType.VARIANTS
+                moreExpanded = true
             }
         }
 
@@ -152,264 +166,320 @@ fun AddEditItemSheet(
             onClose = onDismiss,
         )
 
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            // Flat Photo Row directly on sheet surface (no outer card wrapper)
+        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            // Clean Photo + Name Hero Row (tap square to shoot photo, subtle gallery link right underneath)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(80.dp)
-                        .appGlassSurface(shape = RoundedCornerShape(18.dp)),
-                    contentAlignment = Alignment.Center,
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (photoPath.isNotBlank()) {
-                        AsyncImage(
-                            model = File(photoPath),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        AppIcon(imageVector = AppIcons.Camera, tint = colors.inkMuted, size = 26.dp)
-                    }
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppPrimaryButton(
-                        text = strings.takePhoto,
-                        icon = AppIcons.Camera,
-                        onClick = onTakePhoto,
-                        height = 42.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    AppTonalPill(
-                        text = strings.pickGallery,
-                        onClick = onPickGallery,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-
-            AppTextField(
-                value = mainName,
-                onValueChange = { mainName = it },
-                placeholder = strings.photoMainName,
-            )
-
-            AppTextField(
-                value = altNames,
-                onValueChange = { altNames = it },
-                placeholder = strings.photoAltNames,
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                shelves.forEach { shelf ->
-                    val chosen = shelf.id == shelfId
-                    val label = if (language == AppLanguage.PA) shelf.namePa else shelf.nameEn
                     AppPressScaleBox(
-                        onClick = { shelfId = shelf.id },
+                        onClick = onTakePhoto,
                         modifier = Modifier
-                            .appGlassSurface(
-                                shape = CircleShape,
-                                fillColor = if (chosen) colors.primary else colors.surface,
-                            )
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                            .size(72.dp)
+                            .appGlassSurface(shape = RoundedCornerShape(18.dp), elevated = true),
                     ) {
-                        AppText(
-                            text = label,
-                            style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (chosen) colors.primaryInk else colors.ink,
+                        if (photoPath.isNotBlank()) {
+                            AsyncImage(
+                                model = File(photoPath),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                AppIcon(imageVector = AppIcons.Camera, tint = colors.ink, size = 22.dp)
+                                AppText(
+                                    text = "Photo",
+                                    style = AppTheme.typography.label.copy(fontSize = 10.5.sp),
+                                    color = colors.inkMuted,
+                                )
+                            }
+                        }
+                    }
+
+                    AppText(
+                        text = strings.pickGallery,
+                        style = AppTheme.typography.label.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+                        color = colors.inkMuted,
+                        modifier = Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onPickGallery,
+                        ),
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AppTextField(
+                        value = mainName,
+                        onValueChange = { mainName = it },
+                        placeholder = strings.photoMainName,
+                    )
+
+                    // Horizontal edge-faded shelf pill strip right beneath product name
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalEdgeFade(leftWidth = 4.dp, rightWidth = 18.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        shelves.forEach { shelf ->
+                            val chosen = shelf.id == shelfId
+                            val label = if (language == AppLanguage.PA) shelf.namePa else shelf.nameEn
+                            AppPressScaleBox(
+                                onClick = { shelfId = shelf.id },
+                                modifier = Modifier
+                                    .appGlassSurface(
+                                        shape = CircleShape,
+                                        fillColor = if (chosen) colors.primary else colors.surface,
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                            ) {
+                                AppText(
+                                    text = label,
+                                    style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (chosen) colors.primaryInk else colors.inkMuted,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Single unified 3-way Pricing Selector (replaces nested double tabs!)
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                GlidingSegmentedTabs(
+                    items = listOf(
+                        PricingType.SINGLE to strings.pricingSingle,
+                        PricingType.VARIANTS to strings.pricingVariants,
+                        PricingType.LOOSE to strings.pricingLoose,
+                    ),
+                    selected = pricingType,
+                    onSelect = { pricingType = it },
+                )
+
+                DirectionalTabContent(targetState = pricingType) { activePricing ->
+                    when (activePricing) {
+                        PricingType.SINGLE -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                AppTextField(
+                                    value = sellingPriceText,
+                                    onValueChange = { sellingPriceText = it.filter { c -> c.isDigit() } },
+                                    placeholder = strings.photoSinglePrice,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                AppTextField(
+                                    value = unitLabel,
+                                    onValueChange = { unitLabel = it },
+                                    placeholder = "Pack (e.g. 1L)",
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+
+                        PricingType.VARIANTS -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                variantRows.forEachIndexed { idx, (lbl, pr) ->
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        AppTextField(
+                                            value = lbl,
+                                            onValueChange = { variantRows[idx] = it to pr },
+                                            placeholder = strings.variantLabelHint,
+                                            modifier = Modifier.weight(1.3f),
+                                        )
+                                        AppTextField(
+                                            value = pr,
+                                            onValueChange = {
+                                                variantRows[idx] = lbl to it.filter { c -> c.isDigit() }
+                                            },
+                                            placeholder = strings.variantPriceHint,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (variantRows.size > 1) {
+                                            AppPressScaleBox(
+                                                onClick = { variantRows.removeAt(idx) },
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .appGlassSurface(shape = CircleShape),
+                                            ) {
+                                                AppIcon(
+                                                    imageVector = AppIcons.Minus,
+                                                    tint = colors.inkMuted,
+                                                    size = 14.dp,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                AppTonalPill(
+                                    text = strings.addVariantRow,
+                                    onClick = { variantRows.add("" to "") },
+                                )
+                            }
+                        }
+
+                        PricingType.LOOSE -> {
+                            val kgRate = sellingPriceText.toIntOrNull() ?: 0
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                AppTextField(
+                                    value = sellingPriceText,
+                                    onValueChange = { sellingPriceText = it.filter { c -> c.isDigit() } },
+                                    placeholder = strings.photoPerKgRate,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                )
+                                if (kgRate > 0) {
+                                    val p100 = (kgRate * 0.1).roundToInt().coerceAtLeast(1)
+                                    val p250 = (kgRate * 0.25).roundToInt().coerceAtLeast(1)
+                                    val p500 = (kgRate * 0.5).roundToInt().coerceAtLeast(1)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        AppText(text = "100g · ₹$p100", style = AppTheme.typography.mono, color = colors.inkMuted)
+                                        AppText(text = "250g · ₹$p250", style = AppTheme.typography.mono, color = colors.inkMuted)
+                                        AppText(text = "500g · ₹$p500", style = AppTheme.typography.mono, color = colors.price)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Progressive disclosure for optional details — keeps quick item creation ultra-clean!
+            val optionalFilledCount = listOf(
+                altNames.isNotBlank(),
+                costText.isNotBlank(),
+                barcode.isNotBlank(),
+                favorite,
+            ).count { it }
+
+            AppSettingsGroup {
+                AppPressScaleBox(
+                    onClick = { moreExpanded = !moreExpanded },
+                    scaleOnPress = 0.99f,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 15.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            AppText(text = "More details", style = AppTheme.typography.bodyBold)
+                            AppText(
+                                text = if (optionalFilledCount > 0) {
+                                    "$optionalFilledCount set · Local names, cost, barcode, popular"
+                                } else {
+                                    "Local names, wholesale cost, barcode & popular"
+                                },
+                                style = AppTheme.typography.label,
+                                color = colors.inkMuted,
+                            )
+                        }
+                        AppIcon(
+                            imageVector = AppIcons.ChevronDown,
+                            tint = colors.inkMuted,
+                            size = 16.dp,
+                            modifier = Modifier.graphicsLayer { rotationZ = chevronDeg },
                         )
                     }
                 }
-            }
 
-            AppSettingsDivider(horizontalInset = 0.dp)
-
-            GlidingSegmentedTabs(
-                items = listOf(
-                    ItemFormCategory.PACKAGED to strings.packagedMode,
-                    ItemFormCategory.LOOSE to strings.pricingLoose,
-                ),
-                selected = formCategory,
-                onSelect = { formCategory = it },
-            )
-
-            DirectionalTabContent(targetState = formCategory) { activeCategory ->
-                when (activeCategory) {
-                    ItemFormCategory.PACKAGED -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            GlidingSegmentedTabs(
-                                items = listOf(
-                                    PackagedVariantMode.SINGLE to strings.pricingSingle,
-                                    PackagedVariantMode.VARIANTS to strings.pricingVariants,
-                                ),
-                                selected = packagedMode,
-                                onSelect = { packagedMode = it },
-                            )
-
-                            AnimatedContent(
-                                targetState = packagedMode,
-                                transitionSpec = {
-                                    directionalSlideTransform<PackagedVariantMode>(
-                                        isForward = targetState.ordinal >= initialState.ordinal,
-                                        offsetFraction = 5,
-                                    )
-                                },
-                                label = "pkgMode",
-                            ) { mode ->
-                                when (mode) {
-                                    PackagedVariantMode.SINGLE -> {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            AppTextField(
-                                                value = sellingPriceText,
-                                                onValueChange = { sellingPriceText = it.filter { c -> c.isDigit() } },
-                                                placeholder = strings.photoSinglePrice,
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            AppTextField(
-                                                value = unitLabel,
-                                                onValueChange = { unitLabel = it },
-                                                placeholder = "Unit (e.g. 1L)",
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
-                                    }
-
-                                    PackagedVariantMode.VARIANTS -> {
-                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            variantRows.forEachIndexed { idx, (lbl, pr) ->
-                                                Row(
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                ) {
-                                                    AppTextField(
-                                                        value = lbl,
-                                                        onValueChange = { variantRows[idx] = it to pr },
-                                                        placeholder = strings.variantLabelHint,
-                                                        modifier = Modifier.weight(1.3f),
-                                                    )
-                                                    AppTextField(
-                                                        value = pr,
-                                                        onValueChange = {
-                                                            variantRows[idx] = lbl to it.filter { c -> c.isDigit() }
-                                                        },
-                                                        placeholder = strings.variantPriceHint,
-                                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                        modifier = Modifier.weight(1f),
-                                                    )
-                                                    if (variantRows.size > 1) {
-                                                        AppPressScaleBox(
-                                                            onClick = { variantRows.removeAt(idx) },
-                                                            modifier = Modifier
-                                                                .size(36.dp)
-                                                                .appGlassSurface(shape = CircleShape),
-                                                        ) {
-                                                            AppIcon(
-                                                                imageVector = AppIcons.Minus,
-                                                                tint = colors.inkMuted,
-                                                                size = 14.dp,
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            AppTonalPill(
-                                                text = strings.addVariantRow,
-                                                onClick = { variantRows.add("" to "") },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    ItemFormCategory.LOOSE -> {
-                        val kgRate = sellingPriceText.toIntOrNull() ?: 0
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            AppTextField(
-                                value = sellingPriceText,
-                                onValueChange = { sellingPriceText = it.filter { c -> c.isDigit() } },
-                                placeholder = strings.photoPerKgRate,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            )
-                            if (kgRate > 0) {
-                                val p100 = (kgRate * 0.1).roundToInt().coerceAtLeast(1)
-                                val p250 = (kgRate * 0.25).roundToInt().coerceAtLeast(1)
-                                val p500 = (kgRate * 0.5).roundToInt().coerceAtLeast(1)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    AppText(text = "100g = ₹$p100", style = AppTheme.typography.mono, color = colors.inkMuted)
-                                    AppText(text = "250g = ₹$p250", style = AppTheme.typography.mono, color = colors.inkMuted)
-                                    AppText(text = "500g = ₹$p500", style = AppTheme.typography.mono, color = colors.price)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            AppTextField(
-                value = costText,
-                onValueChange = { costText = it.filter { c -> c.isDigit() } },
-                placeholder = strings.photoCostOptional,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                AppTextField(
-                    value = barcode,
-                    onValueChange = { barcode = it },
-                    placeholder = strings.photoBarcodeOptional,
-                    modifier = Modifier.weight(1f),
-                )
-                AppTonalPill(
-                    text = strings.scanBarcode,
-                    icon = AppIcons.Barcode,
-                    onClick = onScanBarcode,
-                )
-            }
-
-            AppPressScaleBox(
-                onClick = { favorite = !favorite },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .appGlassSurface(
-                        shape = CircleShape,
-                        fillColor = colors.surface,
-                        borderWidth = if (favorite) 1.dp else 0.5.dp,
-                    )
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                AnimatedVisibility(
+                    visible = moreExpanded,
+                    enter = expandVertically(spring(0.86f, 380f)) + fadeIn(tween(180)),
+                    exit = shrinkVertically(tween(160)) + fadeOut(tween(110)),
                 ) {
-                    AppText(text = strings.photoPinFavorite, style = AppTheme.typography.bodyBold)
-                    Box(
+                    Column(
                         modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(if (favorite) colors.primary else colors.surface)
-                            .border(0.75.dp, colors.cardBorder, CircleShape),
-                        contentAlignment = Alignment.Center,
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        if (favorite) {
-                            AppIcon(imageVector = AppIcons.Check, tint = colors.primaryInk, size = 13.dp)
+                        AppSettingsDivider(horizontalInset = 0.dp)
+
+                        AppTextField(
+                            value = altNames,
+                            onValueChange = { altNames = it },
+                            placeholder = strings.photoAltNames,
+                        )
+
+                        AppTextField(
+                            value = costText,
+                            onValueChange = { costText = it.filter { c -> c.isDigit() } },
+                            placeholder = strings.photoCostOptional,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        )
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppTextField(
+                                value = barcode,
+                                onValueChange = { barcode = it },
+                                placeholder = strings.photoBarcodeOptional,
+                                modifier = Modifier.weight(1f),
+                            )
+                            AppTonalPill(
+                                text = strings.scanBarcode,
+                                icon = AppIcons.Barcode,
+                                onClick = onScanBarcode,
+                            )
+                        }
+
+                        AppPressScaleBox(
+                            onClick = { favorite = !favorite },
+                            scaleOnPress = 0.985f,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AppText(text = strings.photoPinFavorite, style = AppTheme.typography.bodyBold)
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(if (favorite) colors.primary else Color.Transparent)
+                                        .border(
+                                            width = if (favorite) 0.dp else 1.dp,
+                                            color = if (favorite) Color.Transparent else colors.cardBorder,
+                                            shape = CircleShape,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (favorite) {
+                                        AppIcon(imageVector = AppIcons.Check, tint = colors.primaryInk, size = 13.dp)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -420,14 +490,14 @@ fun AddEditItemSheet(
                 if (lbl.isNotBlank() && p != null && p > 0) lbl to p else null
             }
             val canSave = mainName.isNotBlank() && (
-                (resolvedPricingType == PricingType.VARIANTS && parsedVariants.isNotEmpty()) ||
-                    (resolvedPricingType != PricingType.VARIANTS && (sellingPriceText.toIntOrNull() ?: 0) > 0)
+                (pricingType == PricingType.VARIANTS && parsedVariants.isNotEmpty()) ||
+                    (pricingType != PricingType.VARIANTS && (sellingPriceText.toIntOrNull() ?: 0) > 0)
                 )
 
-            Spacer(Modifier.height(2.dp))
             AppPrimaryButton(
                 text = strings.save,
                 enabled = canSave,
+                height = 54.dp,
                 onClick = {
                     onSave(
                         existing?.item?.id,
@@ -437,10 +507,10 @@ fun AddEditItemSheet(
                         shelfId,
                         favorite,
                         barcode,
-                        resolvedPricingType,
+                        pricingType,
                         sellingPriceText.toIntOrNull() ?: 1,
                         costText.toIntOrNull(),
-                        if (resolvedPricingType == PricingType.LOOSE) "kg" else unitLabel,
+                        if (pricingType == PricingType.LOOSE) "kg" else unitLabel,
                         parsedVariants,
                     )
                 },
@@ -449,13 +519,18 @@ fun AddEditItemSheet(
 
             if (existing != null) {
                 if (!confirmDelete) {
-                    AppTonalPill(
-                        text = strings.delete,
+                    AppPressScaleBox(
                         onClick = { confirmDelete = true },
-                        containerColor = colors.dangerSoft,
-                        contentColor = colors.danger,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                    )
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(vertical = 4.dp),
+                    ) {
+                        AppText(
+                            text = strings.delete,
+                            style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.danger,
+                        )
+                    }
                 } else {
                     Column(
                         modifier = Modifier
@@ -477,7 +552,7 @@ fun AddEditItemSheet(
                                 text = strings.delete,
                                 onClick = { onDeleteItem(existing.item.id) },
                                 containerColor = colors.danger,
-                                contentColor = colors.primaryInk,
+                                contentColor = Color.White,
                             )
                         }
                     }

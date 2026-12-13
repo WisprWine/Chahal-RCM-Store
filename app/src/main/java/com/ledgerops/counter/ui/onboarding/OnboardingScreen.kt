@@ -8,6 +8,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -24,6 +25,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,7 +43,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -49,16 +51,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -66,13 +64,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.ledgerops.counter.R
 import com.ledgerops.counter.core.auth.UserRole
-import com.ledgerops.counter.core.designsystem.AppBadge
 import com.ledgerops.counter.core.designsystem.AppIcon
 import com.ledgerops.counter.core.designsystem.AppIcons
 import com.ledgerops.counter.core.designsystem.AppLanguage
@@ -83,17 +82,30 @@ import com.ledgerops.counter.core.designsystem.AppSettingsGroup
 import com.ledgerops.counter.core.designsystem.AppText
 import com.ledgerops.counter.core.designsystem.AppTextField
 import com.ledgerops.counter.core.designsystem.AppTheme
-import com.ledgerops.counter.core.designsystem.AppTonalPill
 import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
-import com.ledgerops.counter.core.designsystem.RollingCounterText
-import com.ledgerops.counter.core.designsystem.appGlassSurface
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.random.Random
 
 private enum class AuthTab { SIGN_IN, CREATE }
 
+private data class AmbientDust(
+    val angle: Float,
+    val radiusDp: Float,
+    val speed: Float,
+    val sizeDp: Float,
+    val phase: Float,
+)
+
+/**
+ * Calm, minimalist 3-step Chahal onboarding:
+ * - Zero eyebrow badges, zero aurora blobs, zero logo borders, zero form clutter.
+ * - Step 0: Frameless sculptural emblem + quiet editorial welcome.
+ * - Step 1: Clean two-row phone role selection (Owner vs Counter Staff).
+ * - Step 2: Single-focus Sign In / Create Account with understated "Continue offline" beneath.
+ */
 @Composable
 fun OnboardingScreen(
     language: AppLanguage,
@@ -116,64 +128,43 @@ fun OnboardingScreen(
     var selectedRole by remember { mutableStateOf(UserRole.ADMIN) }
     var displayName by remember { mutableStateOf("") }
     var storeCode by remember { mutableStateOf(initialStoreCode.ifBlank { "CHAHAL-01" }) }
-    var preloadSample by remember { mutableStateOf(true) }
 
     var authTab by remember { mutableStateOf(AuthTab.SIGN_IN) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var serverExpanded by remember { mutableStateOf(false) }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var advancedExpanded by remember { mutableStateOf(false) }
     var serverUrl by remember { mutableStateOf(initialSupabaseUrl) }
     var serverKey by remember { mutableStateOf(initialSupabaseKey) }
 
     val hasPreconfiguredSupabase = initialSupabaseUrl.isNotBlank() && initialSupabaseKey.isNotBlank()
 
-    // Gentle error shake animation
+    // Crisp tactile error shake on auth failure
     val errorShake = remember { Animatable(0f) }
     LaunchedEffect(authError) {
         if (!authError.isNullOrBlank()) {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            listOf(-14f, 14f, -10f, 10f, -5f, 0f).forEach { target ->
-                errorShake.animateTo(target, tween(45))
+            listOf(-12f, 12f, -8f, 8f, -4f, 0f).forEach { target ->
+                errorShake.animateTo(target, tween(42))
             }
         }
     }
 
-    val ambient = rememberInfiniteTransition(label = "onboardingAmbient")
+    val ambient = rememberInfiniteTransition(label = "onboardingDust")
     val driftPhase by ambient.animateFloat(
         initialValue = 0f,
         targetValue = 2f * PI.toFloat(),
-        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Restart),
         label = "driftPhase",
     )
+
+    val pageBg = if (colors.isDark) Color.Black else colors.background
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background),
+            .background(pageBg),
     ) {
-        // Subtle animated atmospheric aurora glow behind onboarding content
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val ax = size.width * (0.5f + 0.16f * cos(driftPhase))
-            val ay = size.height * (0.20f + 0.04f * sin(driftPhase))
-            val accent = when (step) {
-                0 -> colors.price
-                1 -> Color(0xFF38BDF8)
-                2 -> if (selectedRole == UserRole.ADMIN) colors.price else colors.secondary
-                else -> colors.price
-            }
-            drawCircle(
-                brush = Brush.radialGradient(
-                    0.0f to accent.copy(alpha = if (colors.isDark) 0.16f else 0.12f),
-                    0.55f to accent.copy(alpha = if (colors.isDark) 0.05f else 0.04f),
-                    1.0f to Color.Transparent,
-                    center = Offset(ax, ay),
-                    radius = size.minDimension * 0.72f,
-                ),
-                radius = size.minDimension * 0.72f,
-                center = Offset(ax, ay),
-            )
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -182,51 +173,57 @@ fun OnboardingScreen(
                 .imePadding()
                 .padding(horizontal = 24.dp),
         ) {
-            // Top bar: Back pill, Animated progress pills, Language switcher
+            // Ultra-minimal top bar: quiet Back text, razor-thin 3-dot progress, quiet language toggle
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 14.dp),
+                    .padding(top = 14.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(modifier = Modifier.width(84.dp), contentAlignment = Alignment.CenterStart) {
+                Box(modifier = Modifier.width(68.dp), contentAlignment = Alignment.CenterStart) {
                     androidx.compose.animation.AnimatedVisibility(
                         visible = step > 0,
-                        enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.85f),
-                        exit = fadeOut(tween(140)),
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(120)),
                     ) {
-                        AppTonalPill(
-                            text = "Back",
+                        AppPressScaleBox(
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onClearAuthFeedback()
                                 step = (step - 1).coerceAtLeast(0)
                             },
-                        )
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        ) {
+                            AppText(
+                                text = "Back",
+                                style = AppTheme.typography.body.copy(fontWeight = FontWeight.Medium),
+                                color = colors.inkMuted,
+                            )
+                        }
                     }
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    repeat(4) { idx ->
+                    repeat(3) { idx ->
                         val active = idx == step
                         val w by animateDpAsState(
-                            targetValue = if (active) 28.dp else 7.dp,
-                            animationSpec = spring(dampingRatio = 0.76f, stiffness = 420f),
-                            label = "dotW",
+                            targetValue = if (active) 22.dp else 6.dp,
+                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f),
+                            label = "stepDotW",
                         )
                         Box(
                             modifier = Modifier
                                 .width(w)
-                                .height(7.dp)
+                                .height(4.dp)
                                 .clip(CircleShape)
                                 .background(
                                     when {
-                                        active -> colors.primary
-                                        idx < step -> colors.price
+                                        active -> colors.ink
+                                        idx < step -> colors.inkMuted
                                         else -> colors.cardBorder
                                     },
                                 ),
@@ -234,18 +231,24 @@ fun OnboardingScreen(
                     }
                 }
 
-                Box(modifier = Modifier.width(84.dp), contentAlignment = Alignment.CenterEnd) {
-                    AppTonalPill(
-                        text = if (language == AppLanguage.PA) "EN" else "ਪੰਜਾਬੀ",
+                Box(modifier = Modifier.width(68.dp), contentAlignment = Alignment.CenterEnd) {
+                    AppPressScaleBox(
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSetLanguage(if (language == AppLanguage.PA) AppLanguage.EN else AppLanguage.PA)
                         },
-                    )
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    ) {
+                        AppText(
+                            text = if (language == AppLanguage.PA) "English" else "ਪੰਜਾਬੀ",
+                            style = AppTheme.typography.label.copy(fontWeight = FontWeight.Medium),
+                            color = colors.inkMuted,
+                        )
+                    }
                 }
             }
 
-            // Main kinetic horizontal step stage
+            // Clean directional step transition
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -256,41 +259,34 @@ fun OnboardingScreen(
                     transitionSpec = {
                         val forward = targetState >= initialState
                         (
-                            slideInHorizontally(spring(0.84f, 340f)) { if (forward) it / 3 else -it / 3 } +
-                                fadeIn(tween(240)) +
-                                scaleIn(initialScale = 0.96f, animationSpec = tween(260))
+                            slideInHorizontally(spring(0.92f, 360f)) { if (forward) it / 4 else -it / 4 } +
+                                fadeIn(tween(240, easing = FastOutSlowInEasing))
                             ) togetherWith (
-                            slideOutHorizontally(spring(0.90f, 380f)) { if (forward) -it / 3 else it / 3 } +
-                                fadeOut(tween(160))
+                            slideOutHorizontally(spring(0.94f, 400f)) { if (forward) -it / 5 else it / 5 } +
+                                fadeOut(tween(150))
                             )
                     },
-                    label = "onboardingStepSlide",
+                    label = "onboardingSteps",
                     modifier = Modifier.fillMaxSize(),
                 ) { activeStep ->
                     when (activeStep) {
-                        0 -> OnboardingWelcomeStep(driftPhase = driftPhase)
-                        1 -> OnboardingInteractiveDemoStep()
-                        2 -> OnboardingRoleStep(
+                        0 -> WelcomeStep(driftPhase = driftPhase)
+                        1 -> RoleStep(
                             selectedRole = selectedRole,
-                            displayName = displayName,
-                            storeCode = storeCode,
                             onSelectRole = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 selectedRole = it
                             },
-                            onDisplayNameChange = { displayName = it },
-                            onStoreCodeChange = { storeCode = it.uppercase() },
                         )
-                        else -> OnboardingAccountStep(
-                            selectedRole = selectedRole,
+                        else -> AccountStep(
                             authTab = authTab,
                             email = email,
                             password = password,
+                            passwordVisible = passwordVisible,
                             displayName = displayName,
                             storeCode = storeCode,
-                            preloadSample = preloadSample,
                             hasPreconfiguredSupabase = hasPreconfiguredSupabase,
-                            serverExpanded = serverExpanded,
+                            advancedExpanded = advancedExpanded,
                             serverUrl = serverUrl,
                             serverKey = serverKey,
                             authBusy = authBusy,
@@ -298,15 +294,16 @@ fun OnboardingScreen(
                             authNotice = authNotice,
                             errorShakeOffset = errorShake.value,
                             onAuthTabChange = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onClearAuthFeedback()
                                 authTab = it
                             },
                             onEmailChange = { email = it },
                             onPasswordChange = { password = it },
+                            onTogglePasswordVisible = { passwordVisible = !passwordVisible },
                             onDisplayNameChange = { displayName = it },
                             onStoreCodeChange = { storeCode = it.uppercase() },
-                            onTogglePreload = { preloadSample = !preloadSample },
-                            onToggleServerExpanded = { serverExpanded = !serverExpanded },
+                            onToggleAdvanced = { advancedExpanded = !advancedExpanded },
                             onServerUrlChange = { serverUrl = it },
                             onServerKeyChange = { serverKey = it },
                             onSubmitCloudAuth = {
@@ -317,113 +314,123 @@ fun OnboardingScreen(
                                 }
                             },
                             onContinueOffline = {
-                                onContinueOffline(selectedRole, displayName, storeCode, preloadSample)
+                                val fallbackName = displayName.ifBlank {
+                                    if (selectedRole == UserRole.ADMIN) "Owner" else "Counter"
+                                }
+                                onContinueOffline(selectedRole, fallbackName, storeCode, true)
                             },
                         )
                     }
                 }
             }
 
-            // Bottom Navigation CTA (Steps 0..2 advance cleanly; Step 3 handles auth CTAs inside)
-            if (step < 3) {
-                Column(
+            // Bottom single primary button for steps 0 & 1
+            if (step < 2) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 14.dp, bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                        .padding(top = 12.dp, bottom = 22.dp),
                 ) {
                     AppPrimaryButton(
-                        text = when (step) {
-                            0 -> "Get Started"
-                            1 -> "Choose Phone Role"
-                            else -> "Continue to Account"
-                        },
+                        text = "Continue",
                         icon = AppIcons.ArrowRight,
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            step = (step + 1).coerceAtMost(3)
+                            step = (step + 1).coerceAtMost(2)
                         },
                         height = 56.dp,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             } else {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
             }
         }
     }
 }
 
 @Composable
-private fun OnboardingWelcomeStep(driftPhase: Float) {
+private fun WelcomeStep(driftPhase: Float) {
     val colors = AppTheme.colors
     val strings = AppTheme.strings
-    val reveal = remember { Animatable(0f) }
+
+    // Staggered editorial entrance (emblem -> title -> subtitle)
+    val emblemReveal = remember { Animatable(0f) }
+    val titleReveal = remember { Animatable(0f) }
+    val subReveal = remember { Animatable(0f) }
+
     LaunchedEffect(Unit) {
-        reveal.animateTo(1f, spring(dampingRatio = 0.84f, stiffness = 260f))
+        emblemReveal.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
     }
+    LaunchedEffect(Unit) {
+        delay(100L)
+        titleReveal.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+    }
+    LaunchedEffect(Unit) {
+        delay(200L)
+        subReveal.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+    }
+
+    val dust = remember {
+        val rng = Random(918273L)
+        List(46) {
+            AmbientDust(
+                angle = rng.nextFloat() * (2f * PI.toFloat()),
+                radiusDp = 64f + rng.nextFloat() * 58f,
+                speed = (0.20f + rng.nextFloat() * 0.35f) * if (rng.nextBoolean()) 1f else -1f,
+                sizeDp = 0.45f + rng.nextFloat() * 0.85f,
+                phase = rng.nextFloat() * (2f * PI.toFloat()),
+            )
+        }
+    }
+
+    val particleColor = if (colors.isDark) Color.White else Color(0xFF141413)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+            .padding(bottom = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        // Animated sculptural glass prism & rising particle constellation
+        // Frameless sculptural glass "C" floating silently with gentle micro-white stardust
         Box(
             modifier = Modifier
-                .size(230.dp)
+                .size(236.dp)
                 .graphicsLayer {
-                    scaleX = lerp(0.88f, 1f, reveal.value)
-                    scaleY = lerp(0.88f, 1f, reveal.value)
-                    alpha = reveal.value
+                    alpha = emblemReveal.value
+                    val sc = lerp(0.92f, 1f, emblemReveal.value)
+                    scaleX = sc
+                    scaleY = sc
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(modifier = Modifier.size(230.dp)) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
                 val cx = size.width / 2f
                 val cy = size.height / 2f
-                val baseInk = if (colors.isDark) Color.White else colors.ink
-
-                // Orbital specular ellipses
-                drawCircle(
-                    color = baseInk.copy(alpha = 0.08f),
-                    radius = 96.dp.toPx(),
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 1.dp.toPx()),
-                )
-                drawCircle(
-                    color = colors.price.copy(alpha = 0.16f),
-                    radius = 68.dp.toPx(),
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 1.dp.toPx()),
-                )
-
-                // Floating live starlight motes orbiting gently
-                repeat(28) { idx ->
-                    val a = (idx.toFloat() / 28f) * (2f * PI.toFloat()) + driftPhase * if (idx % 2 == 0) 0.35f else -0.25f
-                    val r = (66f + (idx % 5) * 11f).dp.toPx()
-                    val x = cx + cos(a) * r
-                    val y = cy + sin(a) * r
-                    val pulse = 0.45f + 0.50f * (0.5f + 0.5f * sin(driftPhase * 2f + idx))
+                dust.forEach { d ->
+                    val theta = d.angle + driftPhase * d.speed
+                    val r = d.radiusDp.dp.toPx() + sin(driftPhase * 1.5f + d.phase) * 5.dp.toPx()
+                    val twinkle = 0.14f + 0.38f * (0.5f + 0.5f * sin(driftPhase * 2f + d.phase))
                     drawCircle(
-                        color = if (idx % 3 == 0) colors.price.copy(alpha = pulse) else baseInk.copy(alpha = pulse * 0.72f),
-                        radius = (1.1f + (idx % 3) * 0.55f).dp.toPx(),
-                        center = Offset(x, y),
+                        color = particleColor.copy(alpha = twinkle),
+                        radius = d.sizeDp.dp.toPx(),
+                        center = Offset(cx + cos(theta) * r, cy + sin(theta) * r),
                     )
                 }
             }
 
-            // Sculptural glass "C" app emblem nestled inside pure obsidian glass ring
             Box(
                 modifier = Modifier
-                    .size(112.dp)
-                    .appGlassSurface(
-                        shape = RoundedCornerShape(30.dp),
-                        elevated = true,
-                        fillColor = Color.Black,
-                        borderWidth = 0.85.dp,
+                    .size(148.dp)
+                    .then(
+                        if (!colors.isDark) {
+                            Modifier
+                                .clip(CircleShape)
+                                .background(Color.Black)
+                        } else {
+                            Modifier
+                        },
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -436,314 +443,165 @@ private fun OnboardingWelcomeStep(driftPhase: Float) {
             }
         }
 
-        Spacer(Modifier.height(22.dp))
-
-        AppBadge(
-            text = "FAMILY COUNTER SUITE",
-            color = colors.surface,
-            textColor = colors.price,
-        )
-
         Spacer(Modifier.height(14.dp))
 
         AppText(
-            text = "Welcome to ${strings.storeName}",
-            style = AppTheme.typography.displayHero.copy(fontSize = 36.sp, lineHeight = 42.sp),
+            text = strings.storeName,
+            style = AppTheme.typography.displayHero.copy(fontSize = 44.sp, lineHeight = 48.sp),
             textAlign = TextAlign.Center,
             modifier = Modifier.graphicsLayer {
-                alpha = reveal.value
-                translationY = (1f - reveal.value) * 20f
+                alpha = titleReveal.value
+                translationY = (1f - titleReveal.value) * 14.dp.toPx()
             },
         )
 
         Spacer(Modifier.height(12.dp))
 
         AppText(
-            text = "Fast, clear, offline-first billing crafted for every hand in the shop—with live multi-phone sync.",
+            text = "Fast counter billing, stock notes, and khata — designed for every hand in the shop.",
             style = AppTheme.typography.body.copy(fontSize = 15.5.sp, lineHeight = 23.sp),
             color = colors.inkMuted,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 8.dp),
-        )
-    }
-}
-
-@Composable
-private fun OnboardingInteractiveDemoStep() {
-    val colors = AppTheme.colors
-    val haptics = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    var demoCount by remember { mutableIntStateOf(1) }
-    val pulse = remember { Animatable(0f) }
-
-    LaunchedEffect(Unit) {
-        pulse.animateTo(1f, tween(680, easing = FastOutSlowInEasing))
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        // Interactive live card + glowing particle arc + animated total preview
-        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(220.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val t = pulse.value
-                if (t in 0.02f..0.98f) {
-                    val start = Offset(size.width * 0.5f, size.height * 0.34f)
-                    val end = Offset(size.width * 0.34f, size.height * 0.78f)
-                    val baseInk = if (colors.isDark) Color.White else colors.ink
-                    repeat(34) { i ->
-                        val local = ((t - i * 0.012f) / 0.56f).coerceIn(0f, 1f)
-                        if (local > 0f && local < 1f) {
-                            val inv = 1f - local
-                            val ctrl = Offset(
-                                (start.x + end.x) * 0.5f + sin(i * 1.4f) * 38.dp.toPx(),
-                                minOf(start.y, end.y) - 42.dp.toPx(),
-                            )
-                            val x = inv * inv * start.x + 2 * inv * local * ctrl.x + local * local * end.x
-                            val y = inv * inv * start.y + 2 * inv * local * ctrl.y + local * local * end.y
-                            val alpha = sin(local * PI.toFloat()).coerceIn(0f, 1f)
-                            drawCircle(
-                                color = if (i % 3 == 0) colors.price.copy(alpha = alpha) else baseInk.copy(alpha = alpha * 0.85f),
-                                radius = (1.2f + (i % 3) * 0.5f).dp.toPx(),
-                                center = Offset(x, y),
-                            )
-                        }
-                    }
-                }
-            }
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                AppPressScaleBox(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        demoCount = (demoCount % 9) + 1
-                        scope.launch {
-                            pulse.snapTo(0f)
-                            pulse.animateTo(1f, tween(680, easing = FastOutSlowInEasing))
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth(0.86f)
-                        .appGlassSurface(shape = RoundedCornerShape(22.dp), elevated = true)
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            AppText(text = "Health Guard Oil · 1L", style = AppTheme.typography.bodyBold)
-                            AppText(text = "Tap card to feel the counter", style = AppTheme.typography.label, color = colors.inkMuted)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(Color.White)
-                                .border(0.8.dp, colors.cardBorder, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            AppIcon(imageVector = AppIcons.Plus, tint = Color(0xFF08080A), size = 16.dp)
-                        }
-                    }
-                }
-
-                // Mini liquid-style checkout dock preview
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth(0.86f)
-                        .appGlassSurface(shape = CircleShape, elevated = true)
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RollingCounterText(
-                            count = demoCount * 165,
-                            formatter = { "₹$it" },
-                            style = AppTheme.typography.priceLarge.copy(fontSize = 22.sp),
-                            color = colors.price,
-                        )
-                        RollingCounterText(
-                            count = demoCount,
-                            formatter = { if (it == 1) "1 item" else "$it items" },
-                            style = AppTheme.typography.label,
-                            color = colors.inkMuted,
-                        )
-                    }
-                    AppBadge(
-                        text = "Checkout →",
-                        color = colors.primary,
-                        textColor = colors.primaryInk,
-                        glassBorder = false,
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(22.dp))
-
-        AppText(
-            text = "Built for older eyes &\nbusy counter rush",
-            style = AppTheme.typography.displayHero.copy(fontSize = 31.sp, lineHeight = 37.sp),
-            textAlign = TextAlign.Center,
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        AppText(
-            text = "Big product photos, single-tap billing, instant Undo, and unmistakable cash change callouts—working 100% offline.",
-            style = AppTheme.typography.body.copy(fontSize = 15.sp, lineHeight = 22.sp),
-            color = colors.inkMuted,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 8.dp),
+                .padding(horizontal = 14.dp)
+                .graphicsLayer {
+                    alpha = subReveal.value
+                    translationY = (1f - subReveal.value) * 12.dp.toPx()
+                },
         )
     }
 }
 
 @Composable
-private fun OnboardingRoleStep(
+private fun RoleStep(
     selectedRole: UserRole,
-    displayName: String,
-    storeCode: String,
     onSelectRole: (UserRole) -> Unit,
-    onDisplayNameChange: (String) -> Unit,
-    onStoreCodeChange: (String) -> Unit,
 ) {
     val colors = AppTheme.colors
+    val headerReveal = remember { Animatable(0f) }
+    val cardReveal = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        headerReveal.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
+    }
+    LaunchedEffect(Unit) {
+        delay(90L)
+        cardReveal.animateTo(1f, tween(360, easing = FastOutSlowInEasing))
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+            .padding(top = 36.dp),
+        verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
-        Spacer(Modifier.height(6.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppBadge(
-                text = "ROLE & ACCESS",
-                color = colors.surface,
-                textColor = colors.price,
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.graphicsLayer {
+                alpha = headerReveal.value
+                translationY = (1f - headerReveal.value) * 14.dp.toPx()
+            },
+        ) {
+            AppText(
+                text = "Who uses this phone?",
+                style = AppTheme.typography.displayHero.copy(fontSize = 34.sp, lineHeight = 40.sp),
             )
             AppText(
-                text = "Who is using this phone?",
-                style = AppTheme.typography.displayHero.copy(fontSize = 30.sp, lineHeight = 36.sp),
-            )
-            AppText(
-                text = "Non-admin accounts automatically hide the Owner Vault tab so parents stay in a clean, simple counter.",
-                style = AppTheme.typography.body,
+                text = "Counter Staff phones keep the Owner tab completely hidden so billing stays simple.",
+                style = AppTheme.typography.body.copy(fontSize = 15.sp, lineHeight = 22.sp),
                 color = colors.inkMuted,
             )
         }
 
-        RoleChoiceCard(
-            title = "Store Admin (Owner)",
-            subtitle = "Counter, To Buy, Bills + locked Owner Vault for prices, wholesale costs, returns & khata.",
-            badge = "4 TABS · FULL ACCESS",
-            selected = selectedRole == UserRole.ADMIN,
-            onClick = { onSelectRole(UserRole.ADMIN) },
-        )
-
-        RoleChoiceCard(
-            title = "Counter Staff (Parents)",
-            subtitle = "Distraction-free Counter, To Buy & Bills only. Owner tab is completely hidden.",
-            badge = "3 TABS · COUNTER ONLY",
-            selected = selectedRole == UserRole.STAFF,
-            onClick = { onSelectRole(UserRole.STAFF) },
-        )
-
-        AppSettingsGroup(title = "PHONE PROFILE") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                AppTextField(
-                    value = displayName,
-                    onValueChange = onDisplayNameChange,
-                    placeholder = if (selectedRole == UserRole.ADMIN) "Your name (e.g. Owner)" else "Counter name (e.g. Dad / Counter 1)",
+        Box(
+            modifier = Modifier.graphicsLayer {
+                alpha = cardReveal.value
+                translationY = (1f - cardReveal.value) * 16.dp.toPx()
+            },
+        ) {
+            AppSettingsGroup {
+                RoleOptionRow(
+                    title = "Owner",
+                    subtitle = "Counter, To Buy, Bills, plus locked Owner Vault for prices, returns & khata.",
+                    selected = selectedRole == UserRole.ADMIN,
+                    onClick = { onSelectRole(UserRole.ADMIN) },
                 )
-                AppTextField(
-                    value = storeCode,
-                    onValueChange = onStoreCodeChange,
-                    placeholder = "Store code (e.g. CHAHAL-01)",
+                AppSettingsDivider()
+                RoleOptionRow(
+                    title = "Counter Staff",
+                    subtitle = "Clean Counter, To Buy & Bills only. Sensitive owner tools stay hidden.",
+                    selected = selectedRole == UserRole.STAFF,
+                    onClick = { onSelectRole(UserRole.STAFF) },
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
     }
 }
 
 @Composable
-private fun RoleChoiceCard(
+private fun RoleOptionRow(
     title: String,
     subtitle: String,
-    badge: String,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = AppTheme.colors
-    val shape = RoundedCornerShape(22.dp)
+    val checkScale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.55f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
+        label = "roleCheckScale",
+    )
+
     AppPressScaleBox(
         onClick = onClick,
+        scaleOnPress = 0.985f,
         modifier = Modifier
             .fillMaxWidth()
-            .appGlassSurface(
-                shape = shape,
-                elevated = selected,
-                fillColor = colors.surface,
-                borderWidth = if (selected) 1.3.dp else 0.5.dp,
-            )
-            .then(
-                if (selected) Modifier.border(1.4.dp, colors.price, shape) else Modifier,
-            )
-            .padding(18.dp),
+            .padding(horizontal = 20.dp, vertical = 22.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                AppBadge(
-                    text = badge,
-                    color = if (selected) colors.priceSoft else colors.surface,
-                    textColor = if (selected) colors.price else colors.inkMuted,
+                AppText(
+                    text = title,
+                    style = AppTheme.typography.title.copy(fontSize = 19.sp),
+                    color = colors.ink,
                 )
-                AppText(text = title, style = AppTheme.typography.title.copy(fontSize = 19.sp))
-                AppText(text = subtitle, style = AppTheme.typography.body, color = colors.inkMuted)
+                AppText(
+                    text = subtitle,
+                    style = AppTheme.typography.body.copy(fontSize = 14.sp, lineHeight = 20.sp),
+                    color = colors.inkMuted,
+                )
             }
 
             Box(
                 modifier = Modifier
-                    .size(26.dp)
+                    .size(24.dp)
                     .clip(CircleShape)
-                    .background(if (selected) colors.price else colors.surface)
-                    .border(1.dp, if (selected) colors.price else colors.cardBorder, CircleShape),
+                    .background(if (selected) colors.primary else Color.Transparent)
+                    .border(
+                        width = if (selected) 0.dp else 1.2.dp,
+                        color = if (selected) Color.Transparent else colors.cardBorder,
+                        shape = CircleShape,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    AppIcon(imageVector = AppIcons.Check, tint = Color.White, size = 14.dp)
+                    AppIcon(
+                        imageVector = AppIcons.Check,
+                        tint = colors.primaryInk,
+                        size = 13.dp,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = checkScale
+                            scaleY = checkScale
+                        },
+                    )
                 }
             }
         }
@@ -751,16 +609,15 @@ private fun RoleChoiceCard(
 }
 
 @Composable
-private fun OnboardingAccountStep(
-    selectedRole: UserRole,
+private fun AccountStep(
     authTab: AuthTab,
     email: String,
     password: String,
+    passwordVisible: Boolean,
     displayName: String,
     storeCode: String,
-    preloadSample: Boolean,
     hasPreconfiguredSupabase: Boolean,
-    serverExpanded: Boolean,
+    advancedExpanded: Boolean,
     serverUrl: String,
     serverKey: String,
     authBusy: Boolean,
@@ -770,38 +627,48 @@ private fun OnboardingAccountStep(
     onAuthTabChange: (AuthTab) -> Unit,
     onEmailChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
+    onTogglePasswordVisible: () -> Unit,
     onDisplayNameChange: (String) -> Unit,
     onStoreCodeChange: (String) -> Unit,
-    onTogglePreload: () -> Unit,
-    onToggleServerExpanded: () -> Unit,
+    onToggleAdvanced: () -> Unit,
     onServerUrlChange: (String) -> Unit,
     onServerKeyChange: (String) -> Unit,
     onSubmitCloudAuth: () -> Unit,
     onContinueOffline: () -> Unit,
 ) {
     val colors = AppTheme.colors
-    val roleLabel = if (selectedRole == UserRole.ADMIN) "Store Admin" else "Counter Staff"
+    val headerReveal = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        headerReveal.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(top = 28.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        Spacer(Modifier.height(4.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            AppBadge(
-                text = "CLOUD SYNC & ACCOUNTS",
-                color = colors.surface,
-                textColor = colors.price,
-            )
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.graphicsLayer {
+                alpha = headerReveal.value
+                translationY = (1f - headerReveal.value) * 12.dp.toPx()
+            },
+        ) {
+            AnimatedContent(
+                targetState = authTab,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                label = "authHeading",
+            ) { tab ->
+                AppText(
+                    text = if (tab == AuthTab.SIGN_IN) "Sign in" else "Create account",
+                    style = AppTheme.typography.displayHero.copy(fontSize = 34.sp, lineHeight = 40.sp),
+                )
+            }
             AppText(
-                text = "Sign in or start offline",
-                style = AppTheme.typography.displayHero.copy(fontSize = 29.sp, lineHeight = 35.sp),
-            )
-            AppText(
-                text = "Connect your Supabase family account for instant multi-phone sync, or start offline right now.",
-                style = AppTheme.typography.body,
+                text = "Sync items, bills, and khata cleanly across your family phones.",
+                style = AppTheme.typography.body.copy(fontSize = 15.sp, lineHeight = 22.sp),
                 color = colors.inkMuted,
             )
         }
@@ -812,186 +679,149 @@ private fun OnboardingAccountStep(
             onSelect = onAuthTabChange,
         )
 
-        AppSettingsGroup {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            AnimatedVisibility(
+                visible = authTab == AuthTab.CREATE,
+                enter = expandVertically(spring(0.88f, 380f)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(160)) + fadeOut(tween(110)),
             ) {
-                if (authTab == AuthTab.CREATE) {
-                    AppTextField(
-                        value = displayName,
-                        onValueChange = onDisplayNameChange,
-                        placeholder = "Full name",
-                    )
-                    AppTextField(
-                        value = storeCode,
-                        onValueChange = onStoreCodeChange,
-                        placeholder = "Store code (e.g. CHAHAL-01)",
-                    )
-                }
                 AppTextField(
-                    value = email,
-                    onValueChange = onEmailChange,
-                    placeholder = "Email address",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                )
-                AppTextField(
-                    value = password,
-                    onValueChange = onPasswordChange,
-                    placeholder = "Password (6+ characters)",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                )
-
-                if (!hasPreconfiguredSupabase) {
-                    AppPressScaleBox(
-                        onClick = onToggleServerExpanded,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AppText(
-                                text = "Supabase Project URL & Key",
-                                style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                                color = colors.inkMuted,
-                            )
-                            AppIcon(
-                                imageVector = if (serverExpanded) AppIcons.ChevronUp else AppIcons.ChevronDown,
-                                tint = colors.inkMuted,
-                                size = 16.dp,
-                            )
-                        }
-                    }
-
-                    AnimatedVisibility(
-                        visible = serverExpanded,
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut(),
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            AppTextField(
-                                value = serverUrl,
-                                onValueChange = onServerUrlChange,
-                                placeholder = "https://your-project.supabase.co",
-                            )
-                            AppTextField(
-                                value = serverKey,
-                                onValueChange = onServerKeyChange,
-                                placeholder = "Supabase anon public key",
-                            )
-                        }
-                    }
-                }
-
-                if (!authError.isNullOrBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer { translationX = errorShakeOffset }
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(colors.dangerSoft)
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                    ) {
-                        AppText(text = authError, style = AppTheme.typography.label, color = colors.danger)
-                    }
-                }
-
-                if (!authNotice.isNullOrBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(colors.priceSoft)
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                    ) {
-                        AppText(text = authNotice, style = AppTheme.typography.label, color = colors.price)
-                    }
-                }
-
-                AppPrimaryButton(
-                    text = when {
-                        authBusy -> "Connecting…"
-                        authTab == AuthTab.SIGN_IN -> "Sign In with Supabase"
-                        else -> "Create Family Account"
-                    },
-                    icon = AppIcons.ArrowRight,
-                    enabled = !authBusy && email.isNotBlank() && password.length >= 6,
-                    onClick = onSubmitCloudAuth,
-                    height = 50.dp,
-                    modifier = Modifier.fillMaxWidth(),
+                    value = displayName,
+                    onValueChange = onDisplayNameChange,
+                    placeholder = "Your name",
                 )
             }
-        }
 
-        // Seamless instant offline start (perfect until Supabase keys are plugged in!)
-        AppSettingsGroup(title = "QUICK OFFLINE START") {
-            AppPressScaleBox(
-                onClick = onTogglePreload,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-            ) {
+            AppTextField(
+                value = email,
+                onValueChange = onEmailChange,
+                placeholder = "Email",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            )
+
+            AppTextField(
+                value = password,
+                onValueChange = onPasswordChange,
+                placeholder = "Password",
+                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                trailing = {
+                    if (password.isNotEmpty()) {
+                        AppText(
+                            text = if (passwordVisible) "Hide" else "Show",
+                            style = AppTheme.typography.label.copy(fontWeight = FontWeight.Medium),
+                            color = colors.inkMuted,
+                            modifier = Modifier
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = onTogglePasswordVisible,
+                                )
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                        )
+                    }
+                },
+            )
+
+            if (!hasPreconfiguredSupabase) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onToggleAdvanced,
+                        )
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
-                        AppText(text = "Preload Sample Store Items", style = AppTheme.typography.bodyBold)
-                        AppText(
-                            text = "Start with 14 ready-to-test products & shelves",
-                            style = AppTheme.typography.label,
-                            color = colors.inkMuted,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(if (preloadSample) colors.price else colors.surface)
-                            .border(1.dp, if (preloadSample) colors.price else colors.cardBorder, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (preloadSample) {
-                            AppIcon(imageVector = AppIcons.Check, tint = Color.White, size = 13.dp)
-                        }
-                    }
+                    AppText(
+                        text = "Server settings",
+                        style = AppTheme.typography.label,
+                        color = colors.inkMuted,
+                    )
+                    AppIcon(
+                        imageVector = if (advancedExpanded) AppIcons.ChevronUp else AppIcons.ChevronDown,
+                        tint = colors.inkMuted,
+                        size = 15.dp,
+                    )
                 }
-            }
-            AppSettingsDivider()
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-            ) {
-                AppPressScaleBox(
-                    onClick = onContinueOffline,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .appGlassSurface(shape = CircleShape, fillColor = colors.surface, borderWidth = 0.85.dp),
+
+                AnimatedVisibility(
+                    visible = advancedExpanded,
+                    enter = expandVertically(spring(0.88f, 380f)) + fadeIn(tween(180)),
+                    exit = shrinkVertically(tween(160)) + fadeOut(tween(110)),
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AppText(
-                            text = "Continue Offline as $roleLabel",
-                            style = AppTheme.typography.button,
-                            color = colors.ink,
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AppTextField(
+                            value = storeCode,
+                            onValueChange = onStoreCodeChange,
+                            placeholder = "Store code (e.g. CHAHAL-01)",
                         )
-                        AppIcon(imageVector = AppIcons.ArrowRight, tint = colors.ink, size = 17.dp)
+                        AppTextField(
+                            value = serverUrl,
+                            onValueChange = onServerUrlChange,
+                            placeholder = "Supabase URL",
+                        )
+                        AppTextField(
+                            value = serverKey,
+                            onValueChange = onServerKeyChange,
+                            placeholder = "Supabase anon key",
+                        )
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        if (!authError.isNullOrBlank()) {
+            AppText(
+                text = authError,
+                style = AppTheme.typography.label.copy(fontWeight = FontWeight.Medium),
+                color = colors.danger,
+                modifier = Modifier
+                    .padding(horizontal = 6.dp)
+                    .graphicsLayer { translationX = errorShakeOffset },
+            )
+        }
+
+        if (!authNotice.isNullOrBlank()) {
+            AppText(
+                text = authNotice,
+                style = AppTheme.typography.label.copy(fontWeight = FontWeight.Medium),
+                color = colors.price,
+                modifier = Modifier.padding(horizontal = 6.dp),
+            )
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            AppPrimaryButton(
+                text = when {
+                    authBusy -> "Connecting…"
+                    authTab == AuthTab.SIGN_IN -> "Sign In"
+                    else -> "Create Account"
+                },
+                icon = AppIcons.ArrowRight,
+                enabled = !authBusy && email.isNotBlank() && password.length >= 6,
+                onClick = onSubmitCloudAuth,
+                height = 56.dp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            AppPressScaleBox(
+                onClick = onContinueOffline,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                AppText(
+                    text = "Continue offline instead",
+                    style = AppTheme.typography.body.copy(fontWeight = FontWeight.Medium),
+                    color = colors.inkMuted,
+                )
+            }
+        }
     }
 }

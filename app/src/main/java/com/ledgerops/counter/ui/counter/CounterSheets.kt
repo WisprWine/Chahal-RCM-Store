@@ -87,8 +87,10 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.random.Random
 
 private enum class LooseModeTab { BY_WEIGHT, BY_RUPEE }
 
@@ -612,11 +614,11 @@ fun CheckoutSheet(
                         when (method) {
                             PaymentMethod.CASH -> {
                                 val diff = sheet.cashReceived - basketTotal
-                                val animatedDiffAbs by animateIntAsState(
-                                    targetValue = abs(diff),
-                                    animationSpec = tween(durationMillis = 220),
-                                    label = "cashDiffAnim",
-                                )
+                                val changePulse = remember { Animatable(1f) }
+                                LaunchedEffect(sheet.cashReceived, basketTotal) {
+                                    changePulse.snapTo(1.035f)
+                                    changePulse.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 420f))
+                                }
                                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     AppSettingsGroup {
                                         Row(
@@ -642,10 +644,15 @@ fun CheckoutSheet(
                                                     color = colors.inkMuted,
                                                 )
                                             }
-                                            AppText(
-                                                text = if (diff == 0) "₹0" else "₹$animatedDiffAbs",
+                                            RollingCounterText(
+                                                count = abs(diff),
+                                                formatter = { if (diff == 0) "₹0" else "₹$it" },
                                                 style = AppTheme.typography.priceLarge.copy(fontSize = 26.sp),
                                                 color = if (diff >= 0) colors.price else colors.danger,
+                                                modifier = Modifier.graphicsLayer {
+                                                    scaleX = changePulse.value
+                                                    scaleY = changePulse.value
+                                                },
                                             )
                                         }
                                     }
@@ -750,59 +757,141 @@ fun CheckoutSheet(
                             }
 
                             PaymentMethod.TAB -> {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        AppText(
-                                            text = strings.selectCustomer,
-                                            style = AppTheme.typography.label,
-                                            color = colors.inkMuted,
-                                        )
-                                        AppTonalPill(
-                                            text = strings.addCustomer,
-                                            onClick = onOpenAddCustomer,
-                                        )
-                                    }
-                                    AppSettingsGroup {
-                                        customers.forEachIndexed { idx, customer ->
-                                            val chosen = sheet.selectedCustomerId == customer.id
-                                            AppPressScaleBox(
-                                                onClick = { onUpdateSheet { it.copy(selectedCustomerId = customer.id) } },
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .then(
-                                                        if (chosen) Modifier.background(colors.priceSoft) else Modifier,
-                                                    )
-                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically,
+                                AppSettingsGroup {
+                                    if (customers.isEmpty()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 20.dp, vertical = 22.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            AppText(
+                                                text = "No khata customers added yet.",
+                                                style = AppTheme.typography.body,
+                                                color = colors.inkMuted,
+                                            )
+                                        }
+                                    } else {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(max = 220.dp)
+                                                .verticalScroll(rememberScrollState()),
+                                        ) {
+                                            customers.forEachIndexed { idx, customer ->
+                                                val chosen = sheet.selectedCustomerId == customer.id
+                                                val checkScale by animateFloatAsState(
+                                                    targetValue = if (chosen) 1f else 0.55f,
+                                                    animationSpec = spring(dampingRatio = 0.70f, stiffness = 480f),
+                                                    label = "khataCheckScale",
+                                                )
+                                                AppPressScaleBox(
+                                                    onClick = { onUpdateSheet { it.copy(selectedCustomerId = customer.id) } },
+                                                    scaleOnPress = 0.985f,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 18.dp, vertical = 15.dp),
                                                 ) {
-                                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                        AppText(text = customer.name, style = AppTheme.typography.bodyBold)
-                                                        if (customer.note.isNotBlank()) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(22.dp)
+                                                                .clip(CircleShape)
+                                                                .background(if (chosen) colors.primary else Color.Transparent)
+                                                                .border(
+                                                                    width = if (chosen) 0.dp else 1.2.dp,
+                                                                    color = if (chosen) Color.Transparent else colors.cardBorder,
+                                                                    shape = CircleShape,
+                                                                ),
+                                                            contentAlignment = Alignment.Center,
+                                                        ) {
+                                                            if (chosen) {
+                                                                AppIcon(
+                                                                    imageVector = AppIcons.Check,
+                                                                    tint = colors.primaryInk,
+                                                                    size = 12.dp,
+                                                                    modifier = Modifier.graphicsLayer {
+                                                                        scaleX = checkScale
+                                                                        scaleY = checkScale
+                                                                    },
+                                                                )
+                                                            }
+                                                        }
+
+                                                        Column(
+                                                            modifier = Modifier.weight(1f),
+                                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                        ) {
                                                             AppText(
-                                                                text = customer.note,
-                                                                style = AppTheme.typography.label,
-                                                                color = colors.inkMuted,
+                                                                text = customer.name,
+                                                                style = AppTheme.typography.bodyBold,
+                                                                color = colors.ink,
+                                                                maxLines = 1,
                                                             )
+                                                            if (customer.note.isNotBlank()) {
+                                                                AppText(
+                                                                    text = customer.note,
+                                                                    style = AppTheme.typography.label,
+                                                                    color = colors.inkMuted,
+                                                                    maxLines = 1,
+                                                                )
+                                                            }
+                                                        }
+
+                                                        Column(
+                                                            horizontalAlignment = Alignment.End,
+                                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                        ) {
+                                                            AppText(
+                                                                text = if (customer.balance > 0) "₹${customer.balance}" else strings.settled,
+                                                                style = AppTheme.typography.priceTabular,
+                                                                color = if (customer.balance > 0) colors.secondary else colors.price,
+                                                            )
+                                                            AnimatedVisibility(
+                                                                visible = chosen && basketTotal > 0,
+                                                                enter = fadeIn(tween(160)) + expandVertically(tween(160)),
+                                                                exit = fadeOut(tween(110)) + shrinkVertically(tween(110)),
+                                                            ) {
+                                                                AppText(
+                                                                    text = "→ ₹${customer.balance + basketTotal}",
+                                                                    style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                                                                    color = colors.inkMuted,
+                                                                )
+                                                            }
                                                         }
                                                     }
-                                                    AppText(
-                                                        text = "₹${customer.balance}",
-                                                        style = AppTheme.typography.priceTabular,
-                                                        color = if (customer.balance > 0) colors.secondary else colors.price,
-                                                    )
+                                                }
+                                                if (idx < customers.lastIndex) {
+                                                    AppSettingsDivider()
                                                 }
                                             }
-                                            if (idx < customers.lastIndex) {
-                                                AppSettingsDivider()
-                                            }
+                                        }
+                                    }
+
+                                    AppSettingsDivider(horizontalInset = 0.dp)
+
+                                    AppPressScaleBox(
+                                        onClick = onOpenAddCustomer,
+                                        scaleOnPress = 0.985f,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            AppText(
+                                                text = strings.addCustomer,
+                                                style = AppTheme.typography.bodyBold,
+                                                color = colors.ink,
+                                            )
+                                            AppIcon(imageVector = AppIcons.Plus, tint = colors.inkMuted, size = 16.dp)
                                         }
                                     }
                                 }
@@ -824,18 +913,30 @@ fun CheckoutSheet(
     }
 }
 
-private data class FinaleParticle(
-    val baseAngleRad: Float,
-    val spinRad: Float,
-    val startRadiusFactor: Float,
-    val burstDistanceFactor: Float,
+private data class CompletionParticle(
+    val isInward: Boolean,
+    val startXFrac: Float,
+    val startYFrac: Float,
+    val burstAngle: Float,
+    val burstSpeedX: Float,
+    val burstSpeedY: Float,
+    val swirlRad: Float,
     val radiusDp: Float,
-    val streakLengthDp: Float,
-    val colorBucket: Int, // 0 = white/ink, 1 = emerald, 2 = gold
-    val isBurstLayer: Boolean,
-    val isStreak: Boolean,
+    val peakAlpha: Float,
+    val delayFrac: Float,
+    val driftUpDp: Float,
+    val twinkleFreq: Float,
 )
 
+/**
+ * Pure-white micro-particle Sale Completion choreography:
+ * - Zero multi-color rings, zero gold/green rotating lines, zero neon blobs.
+ * - Act 1: 110 pure-white micro-particles rise & swirl organically into the center focal point.
+ * - Act 2: Crisp monochrome sculptural seal pops cleanly + optically balanced checkmark draws smoothly
+ *   as 170 pure-white micro-particles radiate softly across the sheet with slow air-drag float.
+ * - Act 3: Thermal counter receipt unfurls with live rolling ₹ total, diagonal crystal sheen,
+ *   and unmistakable cash change highlight.
+ */
 @Composable
 private fun SaleCompletionHero(
     total: Int,
@@ -849,58 +950,58 @@ private fun SaleCompletionHero(
     val strings = AppTheme.strings
     val haptics = LocalHapticFeedback.current
     val timeline = remember { Animatable(0f) }
-    val sealSpring = remember { Animatable(0.70f) }
+    val sealScale = remember { Animatable(0.55f) }
     val ticketUnfurl = remember { Animatable(0f) }
     val sheenSweep = remember { Animatable(-0.4f) }
     val ctaReveal = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        timeline.animateTo(1f, tween(durationMillis = 1280, easing = FastOutSlowInEasing))
+        timeline.animateTo(1f, tween(durationMillis = 1650, easing = FastOutSlowInEasing))
     }
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(320L)
+        kotlinx.coroutines.delay(280L)
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        sealSpring.animateTo(1.13f, spring(dampingRatio = 0.44f, stiffness = 500f))
-        sealSpring.animateTo(0.97f, spring(dampingRatio = 0.62f, stiffness = 420f))
-        sealSpring.animateTo(1f, spring(dampingRatio = 0.76f, stiffness = 360f))
+        sealScale.animateTo(1.08f, spring(dampingRatio = 0.56f, stiffness = 440f))
+        sealScale.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 360f))
     }
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(240L)
-        ticketUnfurl.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 290f))
-        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        kotlinx.coroutines.delay(340L)
+        ticketUnfurl.animateTo(1f, spring(dampingRatio = 0.84f, stiffness = 300f))
     }
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(520L)
-        sheenSweep.animateTo(1.5f, tween(durationMillis = 760, easing = FastOutSlowInEasing))
+        kotlinx.coroutines.delay(560L)
+        sheenSweep.animateTo(1.5f, tween(durationMillis = 720, easing = FastOutSlowInEasing))
     }
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(380L)
-        ctaReveal.animateTo(1f, spring(dampingRatio = 0.80f, stiffness = 320f))
+        kotlinx.coroutines.delay(440L)
+        ctaReveal.animateTo(1f, spring(dampingRatio = 0.84f, stiffness = 320f))
     }
 
     val rolledTotal by animateIntAsState(
         targetValue = total,
-        animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 640, easing = FastOutSlowInEasing),
         label = "receiptTotalCountUp",
     )
 
     val particles = remember {
-        List(148) { i ->
-            val burstLayer = i >= 52
-            val countInLayer = if (burstLayer) 96f else 52f
-            val localIdx = if (burstLayer) i - 52 else i
-            val angle = (localIdx.toFloat() / countInLayer) * (2f * PI.toFloat()) + (i % 7) * 0.09f
-            FinaleParticle(
-                baseAngleRad = angle,
-                spinRad = if (i % 2 == 0) 1.85f else -1.30f,
-                startRadiusFactor = 0.84f + (i % 6) * 0.04f,
-                burstDistanceFactor = 0.42f + (i % 11) * 0.062f,
-                radiusDp = if (burstLayer) 0.95f + (i % 5) * 0.48f else 1.10f + (i % 4) * 0.38f,
-                streakLengthDp = 5.5f + (i % 5) * 2.4f,
-                colorBucket = i % 3,
-                isBurstLayer = burstLayer,
-                isStreak = burstLayer && (i % 4 == 0),
+        val rng = Random(System.nanoTime())
+        List(280) { idx ->
+            val inward = idx < 110
+            val angle = rng.nextFloat() * (2f * PI.toFloat())
+            CompletionParticle(
+                isInward = inward,
+                startXFrac = 0.14f + rng.nextFloat() * 0.72f,
+                startYFrac = 0.78f + rng.nextFloat() * 0.34f,
+                burstAngle = angle,
+                burstSpeedX = 0.18f + rng.nextFloat() * 0.36f,
+                burstSpeedY = 0.16f + rng.nextFloat() * 0.34f,
+                swirlRad = (1.1f + rng.nextFloat() * 1.9f) * if (rng.nextBoolean()) 1f else -1f,
+                radiusDp = if (inward) 0.42f + rng.nextFloat() * 0.90f else 0.45f + rng.nextFloat() * 1.15f,
+                peakAlpha = 0.38f + rng.nextFloat() * 0.60f,
+                delayFrac = if (inward) rng.nextFloat() * 0.10f else rng.nextFloat() * 0.08f,
+                driftUpDp = 10f + rng.nextFloat() * 24f,
+                twinkleFreq = 7f + rng.nextFloat() * 9f,
             )
         }
     }
@@ -915,202 +1016,122 @@ private fun SaleCompletionHero(
         PaymentMethod.UPI -> strings.payUpi
         PaymentMethod.TAB -> customerName ?: strings.payTab
     }
-    val goldAccent = Color(0xFFFBBF24)
+
+    val particleTint = if (colors.isDark) Color.White else Color(0xFF141413)
+    val sealDiscColor = if (colors.isDark) Color.White else Color(0xFF141413)
+    val checkInkColor = if (colors.isDark) Color(0xFF08080A) else Color.White
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 6.dp),
+            .padding(top = 6.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        // Act 1 & 2: Full-width celebratory light ribbon, particle fountain & emerald seal medallion
+        // Act 1 & 2: Full-width pure-white micro-particle field + crisp monochrome seal
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(196.dp),
+                .height(190.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(196.dp)
-                    .graphicsLayer {
-                        scaleX = sealSpring.value
-                        scaleY = sealSpring.value
-                    },
-            ) {
+            Canvas(modifier = Modifier.fillMaxWidth().height(190.dp)) {
                 val p = timeline.value
                 val cx = size.width / 2f
                 val cy = size.height / 2f
-                val sealR = 42.dp.toPx()
-                val neutralSpark = if (colors.isDark) Color.White else Color(0xFF141413)
+                val sealR = 37.dp.toPx() * sealScale.value
 
-                // Deep ambient radial halo pulsing behind the medallion
-                val auraIn = ((p - 0.10f) / 0.34f).coerceIn(0f, 1f)
-                val auraPulse = 1f + 0.08f * sin(p * PI.toFloat() * 2f)
-                if (auraIn > 0f) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            0.0f to colors.price.copy(alpha = 0.34f * auraIn),
-                            0.55f to colors.price.copy(alpha = 0.12f * auraIn),
-                            1.0f to Color.Transparent,
-                            center = Offset(cx, cy),
-                            radius = size.minDimension * 0.54f * auraPulse,
-                        ),
-                        radius = size.minDimension * 0.54f * auraPulse,
-                        center = Offset(cx, cy),
-                    )
-                }
-
-                // Charge layer (0.0 -> 0.44): 52 dust motes spiraling swiftly into the seal core
-                if (p < 0.48f) {
-                    val swarmT = (p / 0.38f).coerceIn(0f, 1f)
-                    val eased = 1f - (1f - swarmT) * (1f - swarmT) * (1f - swarmT)
-                    val fade = if (p > 0.30f) 1f - ((p - 0.30f) / 0.18f).coerceIn(0f, 1f) else (p / 0.10f).coerceIn(0f, 1f)
-                    val maxOrbit = size.minDimension * 0.52f
-                    particles.filter { !it.isBurstLayer }.forEach { s ->
-                        val r = lerp(maxOrbit * s.startRadiusFactor, sealR * 0.80f, eased)
-                        val theta = s.baseAngleRad + (1f - eased) * s.spinRad
-                        val c = when (s.colorBucket) {
-                            1 -> colors.price
-                            2 -> goldAccent
-                            else -> neutralSpark
-                        }
-                        drawCircle(
-                            color = c.copy(alpha = fade * 0.88f),
-                            radius = s.radiusDp.dp.toPx() * lerp(1.15f, 0.5f, eased),
-                            center = Offset(cx + cos(theta) * r, cy + sin(theta) * r),
-                        )
-                    }
-                }
-
-                // Celebration fountain layer (0.28 -> 1.0): 96 glowing embers + light streaks erupting radially
-                if (p > 0.28f) {
-                    val bt = ((p - 0.28f) / 0.72f).coerceIn(0f, 1f)
-                    val eased = 1f - (1f - bt) * (1f - bt) * (1f - bt)
-                    val fade = if (bt > 0.46f) 1f - ((bt - 0.46f) / 0.54f).coerceIn(0f, 1f) else (bt / 0.08f).coerceIn(0f, 1f)
-                    val maxSpanX = size.width * 0.48f
-                    val maxSpanY = size.height * 0.48f
-                    particles.filter { it.isBurstLayer }.forEach { s ->
-                        val distScale = lerp(0.24f, 0.44f + s.burstDistanceFactor * 0.62f, eased)
-                        val theta = s.baseAngleRad + eased * 0.22f * if (s.spinRad > 0f) 1f else -1f
-                        val gx = cx + cos(theta) * maxSpanX * distScale
-                        val gy = cy + sin(theta) * maxSpanY * distScale + bt * bt * 14.dp.toPx()
-                        val twinkle = 0.65f + 0.35f * sin(bt * 16f + s.baseAngleRad * 3f)
-                        val c = when (s.colorBucket) {
-                            1 -> colors.price
-                            2 -> goldAccent
-                            else -> neutralSpark
-                        }
-                        if (s.isStreak) {
-                            val len = s.streakLengthDp.dp.toPx() * (1f - bt * 0.55f)
-                            val tailX = gx - cos(theta) * len
-                            val tailY = gy - sin(theta) * len
-                            drawLine(
-                                color = c.copy(alpha = fade * twinkle * 0.92f),
-                                start = Offset(tailX, tailY),
-                                end = Offset(gx, gy),
-                                strokeWidth = 1.8.dp.toPx(),
-                                cap = StrokeCap.Round,
-                            )
-                        } else {
+                // Phase 1 (0.0 -> 0.34): 110 pure-white micro-particles rising & swirling into the center
+                if (p < 0.38f) {
+                    particles.forEach { pt ->
+                        if (!pt.isInward) return@forEach
+                        val local = ((p - pt.delayFrac) / 0.28f).coerceIn(0f, 1f)
+                        if (local > 0f && local < 1f) {
+                            val ease = 1f - (1f - local).pow(3)
+                            val sx = size.width * pt.startXFrac
+                            val sy = size.height * pt.startYFrac
+                            val swirlAmp = (1f - ease) * sin(local * PI.toFloat()) * 32.dp.toPx()
+                            val angle = pt.burstAngle + local * pt.swirlRad
+                            val x = lerp(sx, cx, ease) + cos(angle) * swirlAmp
+                            val y = lerp(sy, cy, ease) + sin(angle) * swirlAmp * 0.55f
+                            val fadeIn = (local / 0.16f).coerceIn(0f, 1f)
+                            val fadeOut = if (local > 0.72f) 1f - ((local - 0.72f) / 0.28f) else 1f
                             drawCircle(
-                                color = c.copy(alpha = fade * twinkle * 0.90f),
-                                radius = s.radiusDp.dp.toPx() * lerp(1.20f, 0.32f, eased),
-                                center = Offset(gx, gy),
+                                color = particleTint.copy(alpha = pt.peakAlpha * fadeIn * fadeOut),
+                                radius = pt.radiusDp.dp.toPx() * lerp(1.1f, 0.55f, ease),
+                                center = Offset(x, y),
                             )
                         }
                     }
                 }
 
-                // Triple concentric shockwave ripples
-                listOf(
-                    Triple(0.26f, 0.42f, colors.price),
-                    Triple(0.34f, 0.48f, goldAccent),
-                    Triple(0.42f, 0.52f, neutralSpark),
-                ).forEach { (startP, spanP, ringCol) ->
-                    if (p > startP) {
-                        val rt = ((p - startP) / spanP).coerceIn(0f, 1f)
-                        val rr = lerp(sealR * 0.92f, size.minDimension * 0.54f, rt)
-                        drawCircle(
-                            color = ringCol.copy(alpha = (1f - rt) * 0.48f),
-                            radius = rr,
-                            center = Offset(cx, cy),
-                            style = Stroke(width = lerp(2.8.dp.toPx(), 0.4.dp.toPx(), rt)),
-                        )
+                // Phase 2 (0.20 -> 1.0): 170 pure-white micro-particles drifting radially outward with silky drag
+                if (p > 0.18f) {
+                    particles.forEach { pt ->
+                        if (pt.isInward) return@forEach
+                        val local = ((p - 0.20f - pt.delayFrac) / 0.76f).coerceIn(0f, 1f)
+                        if (local > 0f && local < 1f) {
+                            val ease = 1f - (1f - local).pow(3)
+                            val rx = size.width * pt.burstSpeedX * ease
+                            val ry = size.height * pt.burstSpeedY * ease
+                            val theta = pt.burstAngle + ease * 0.24f * if (pt.swirlRad > 0f) 1f else -1f
+                            val gx = cx + cos(theta) * rx
+                            val gy = cy + sin(theta) * ry - pt.driftUpDp.dp.toPx() * local * local
+                            val fadeIn = (local / 0.08f).coerceIn(0f, 1f)
+                            val fadeOut = if (local > 0.42f) 1f - ((local - 0.42f) / 0.58f).pow(1.4f) else 1f
+                            val twinkle = 0.65f + 0.35f * sin(local * pt.twinkleFreq + pt.burstAngle)
+                            val a = (pt.peakAlpha * fadeIn * fadeOut * twinkle).coerceIn(0f, 1f)
+                            if (a > 0.01f) {
+                                drawCircle(
+                                    color = particleTint.copy(alpha = a),
+                                    radius = pt.radiusDp.dp.toPx() * lerp(1.15f, 0.35f, ease),
+                                    center = Offset(gx, gy),
+                                )
+                            }
+                        }
                     }
                 }
 
-                // Dual counter-rotating orbital light ribbons framing the medallion
-                val orbitR = sealR + 8.dp.toPx()
-                val orbitAlpha = ((p - 0.24f) / 0.25f).coerceIn(0f, 1f) * (1f - ((p - 0.72f) / 0.28f).coerceIn(0f, 1f) * 0.55f)
-                if (orbitAlpha > 0.01f) {
-                    drawArc(
-                        color = colors.price.copy(alpha = orbitAlpha * 0.75f),
-                        startAngle = -90f + p * 260f,
-                        sweepAngle = 115f,
-                        useCenter = false,
-                        topLeft = Offset(cx - orbitR, cy - orbitR),
-                        size = Size(orbitR * 2f, orbitR * 2f),
-                        style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
-                    )
-                    drawArc(
-                        color = goldAccent.copy(alpha = orbitAlpha * 0.68f),
-                        startAngle = 90f - p * 220f,
-                        sweepAngle = 95f,
-                        useCenter = false,
-                        topLeft = Offset(cx - orbitR, cy - orbitR),
-                        size = Size(orbitR * 2f, orbitR * 2f),
-                        style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
+                // Single whisper-clean pure-white optical ripple expanding once on seal confirmation
+                if (p > 0.20f) {
+                    val rt = ((p - 0.20f) / 0.44f).coerceIn(0f, 1f)
+                    val ease = 1f - (1f - rt).pow(2)
+                    val rr = lerp(sealR * 0.96f, size.minDimension * 0.48f, ease)
+                    drawCircle(
+                        color = particleTint.copy(alpha = (1f - rt) * 0.32f),
+                        radius = rr,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = lerp(1.6.dp.toPx(), 0.4.dp.toPx(), rt)),
                     )
                 }
 
-                // Jewel emerald medallion disc + crisp optical ring sweep
-                val discT = ((p - 0.22f) / 0.24f).coerceIn(0f, 1f)
+                // Sculptural monochrome confirmation medallion (crisp, zero multi-color clutter)
+                val discT = ((p - 0.16f) / 0.18f).coerceIn(0f, 1f)
                 if (discT > 0f) {
-                    val curR = sealR * lerp(0.58f, 1f, discT)
                     drawCircle(
-                        brush = Brush.radialGradient(
-                            0.0f to colors.price.copy(alpha = discT),
-                            0.78f to colors.price.copy(alpha = discT * 0.92f),
-                            1.0f to Color(0xFF047857).copy(alpha = discT),
-                            center = Offset(cx - curR * 0.22f, cy - curR * 0.24f),
-                            radius = curR * 1.25f,
-                        ),
-                        radius = curR,
+                        color = sealDiscColor.copy(alpha = discT),
+                        radius = sealR,
                         center = Offset(cx, cy),
                     )
                 }
 
-                val ringT = ((p - 0.26f) / 0.30f).coerceIn(0f, 1f)
-                if (ringT > 0f) {
-                    drawArc(
-                        color = Color.White.copy(alpha = 0.82f),
-                        startAngle = -90f,
-                        sweepAngle = 360f * ringT,
-                        useCenter = false,
-                        topLeft = Offset(cx - sealR, cy - sealR),
-                        size = Size(sealR * 2f, sealR * 2f),
-                        style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round),
-                    )
-                }
-
-                // Smooth bold path-trimmed pure-white checkmark
-                val checkT = ((p - 0.40f) / 0.28f).coerceIn(0f, 1f)
+                // Optically balanced, rounded checkmark smoothly tracing inside the medallion
+                val checkT = ((p - 0.26f) / 0.26f).coerceIn(0f, 1f)
                 if (checkT > 0f) {
+                    val checkEase = 1f - (1f - checkT).pow(3)
+                    val s = sealScale.value
                     checkPath.reset()
-                    checkPath.moveTo(cx - 16.dp.toPx(), cy + 2.dp.toPx())
-                    checkPath.lineTo(cx - 4.5.dp.toPx(), cy + 13.5.dp.toPx())
-                    checkPath.lineTo(cx + 17.5.dp.toPx(), cy - 11.dp.toPx())
+                    checkPath.moveTo(cx - 13.5.dp.toPx() * s, cy + 1.0.dp.toPx() * s)
+                    checkPath.lineTo(cx - 4.0.dp.toPx() * s, cy + 10.5.dp.toPx() * s)
+                    checkPath.lineTo(cx + 14.5.dp.toPx() * s, cy - 9.5.dp.toPx() * s)
                     pathMeasure.setPath(checkPath, false)
                     segmentPath.reset()
-                    pathMeasure.getSegment(0f, pathMeasure.length * checkT, segmentPath, true)
+                    pathMeasure.getSegment(0f, pathMeasure.length * checkEase, segmentPath, true)
                     drawPath(
                         path = segmentPath,
-                        color = Color.White,
+                        color = checkInkColor,
                         style = Stroke(
-                            width = 3.8.dp.toPx(),
+                            width = 3.4.dp.toPx() * s,
                             cap = StrokeCap.Round,
                             join = StrokeJoin.Round,
                         ),
@@ -1126,18 +1147,18 @@ private fun SaleCompletionHero(
                 .graphicsLayer {
                     val u = ticketUnfurl.value
                     alpha = u.coerceIn(0f, 1f)
-                    scaleX = lerp(0.93f, 1f, u)
-                    scaleY = lerp(0.84f, 1f, u)
-                    translationY = (1f - u) * -22f
+                    scaleX = lerp(0.95f, 1f, u)
+                    scaleY = lerp(0.88f, 1f, u)
+                    translationY = (1f - u) * -16f
                 },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             AppBadge(
                 text = "PAID · $methodLabel".uppercase(),
-                color = if (colors.isDark) Color.Black else colors.priceSoft,
+                color = if (colors.isDark) Color.Black else colors.surface,
                 textColor = colors.price,
-                glassBorder = colors.isDark,
+                glassBorder = true,
             )
 
             Box(
@@ -1225,7 +1246,7 @@ private fun SaleCompletionHero(
                                 color = colors.inkMuted,
                             )
                             AppText(
-                                text = "✓ Synced",
+                                text = "✓ Saved",
                                 style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
                                 color = colors.price,
                             )
@@ -1233,7 +1254,7 @@ private fun SaleCompletionHero(
                     }
                 }
 
-                // Diagonal glossy light sheen gliding smoothly across the unfurled receipt ticket
+                // Subtle pure-white diagonal crystal sheen across the receipt ticket
                 val s = sheenSweep.value
                 if (s in -0.35f..1.45f) {
                     Canvas(modifier = Modifier.matchParentSize()) {
@@ -1243,7 +1264,7 @@ private fun SaleCompletionHero(
                             brush = Brush.linearGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    Color.White.copy(alpha = if (colors.isDark) 0.14f else 0.30f),
+                                    Color.White.copy(alpha = if (colors.isDark) 0.12f else 0.28f),
                                     Color.Transparent,
                                 ),
                                 start = Offset(startX - bandW, 0f),
@@ -1265,7 +1286,7 @@ private fun SaleCompletionHero(
                 .fillMaxWidth()
                 .graphicsLayer {
                     alpha = ctaReveal.value.coerceIn(0f, 1f)
-                    translationY = (1f - ctaReveal.value) * 24f
+                    translationY = (1f - ctaReveal.value) * 20f
                 },
         )
     }

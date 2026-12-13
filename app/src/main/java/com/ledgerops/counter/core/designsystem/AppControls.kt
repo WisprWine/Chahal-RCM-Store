@@ -85,6 +85,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -430,6 +431,7 @@ fun AppTextField(
     leadingIcon: ImageVector? = null,
     trailing: (@Composable () -> Unit)? = null,
     singleLine: Boolean = true,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
@@ -459,6 +461,7 @@ fun AppTextField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = singleLine,
+                visualTransformation = visualTransformation,
                 textStyle = AppTheme.typography.body.copy(color = colors.ink),
                 cursorBrush = SolidColor(colors.primary),
                 keyboardOptions = keyboardOptions,
