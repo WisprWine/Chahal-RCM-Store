@@ -1,8 +1,19 @@
 package com.ledgerops.counter.ui.counter
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,11 +40,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.ledgerops.counter.core.database.CustomerEntity
 import com.ledgerops.counter.core.database.ItemEntity
 import com.ledgerops.counter.core.database.PaymentMethod
@@ -55,9 +75,12 @@ import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
 import com.ledgerops.counter.core.designsystem.appGlassSurface
 import com.ledgerops.counter.core.designsystem.directionalSlideTransform
 import com.ledgerops.counter.ui.ActiveSheet
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private enum class LooseModeTab { BY_WEIGHT, BY_RUPEE }
 
@@ -386,215 +409,38 @@ fun CheckoutSheet(
         if (sheet == null) return@AppSheetOverlay
         val colors = AppTheme.colors
         val strings = AppTheme.strings
+        val totalItemCount = remember(basket) { basket.sumOf { it.qty } }
 
-        if (sheet.completed) {
-            val popScale = remember { Animatable(0.75f) }
-            LaunchedEffect(Unit) {
-                popScale.animateTo(1f, spring(dampingRatio = 0.65f, stiffness = 360f))
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(74.dp)
-                        .graphicsLayer {
-                            scaleX = popScale.value
-                            scaleY = popScale.value
-                        }
-                        .clip(CircleShape)
-                        .background(colors.price),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AppIcon(imageVector = AppIcons.Check, tint = colors.primaryInk, size = 34.dp)
-                }
-                AppText(text = strings.saleRecorded, style = AppTheme.typography.title)
-                AppText(text = strings.saleRecordedSub, style = AppTheme.typography.body, color = colors.inkMuted)
-                Spacer(Modifier.height(6.dp))
-                AppPrimaryButton(
-                    text = strings.nextCustomer,
-                    onClick = onDoneReset,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            return@AppSheetOverlay
-        }
-
-        AppSheetHeader(title = strings.checkout, closeLabel = strings.close, onClose = onDismiss)
-
-        // Flat hairline-divided item lines (zero nested boxes!)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 170.dp)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            basket.forEachIndexed { idx, line ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 11.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        AppText(
-                            text = line.label,
-                            style = AppTheme.typography.bodyBold,
-                            maxLines = 1,
-                        )
-                        AppText(
-                            text = "₹${line.unitPrice} × ${line.qty}",
-                            style = AppTheme.typography.label,
-                            color = colors.inkMuted,
-                        )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AppPressScaleBox(
-                            onClick = { onAdjustBasketLine(line.key, -1) },
-                            modifier = Modifier
-                                .size(28.dp)
-                                .appGlassSurface(shape = CircleShape, fillColor = colors.surface),
-                        ) {
-                            AppIcon(imageVector = AppIcons.Minus, tint = colors.ink, size = 13.dp)
-                        }
-                        AppText(
-                            text = "₹${line.unitPrice * line.qty}",
-                            style = AppTheme.typography.priceTabular,
-                            color = colors.price,
-                        )
-                        AppPressScaleBox(
-                            onClick = { onAdjustBasketLine(line.key, 1) },
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(colors.primary),
-                        ) {
-                            AppIcon(imageVector = AppIcons.Plus, tint = colors.primaryInk, size = 13.dp)
-                        }
-                    }
-                }
-                if (idx < basket.lastIndex) {
-                    AppSettingsDivider(horizontalInset = 0.dp)
-                }
-            }
-        }
-
-        Spacer(Modifier.height(6.dp))
-        AppSettingsDivider(horizontalInset = 0.dp)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AppText(text = strings.total, style = AppTheme.typography.heading)
-            AppText(
-                text = "₹$basketTotal",
-                style = AppTheme.typography.kpiHero.copy(fontSize = 30.sp),
-                color = colors.price,
-            )
-        }
-
-        GlidingSegmentedTabs(
-            items = listOf(
-                PaymentMethod.CASH to strings.payCash,
-                PaymentMethod.UPI to strings.payUpi,
-                PaymentMethod.TAB to strings.payTab,
-            ),
-            selected = sheet.paymentMethod,
-            onSelect = { method -> onUpdateSheet { it.copy(paymentMethod = method) } },
-        )
-
-        Spacer(Modifier.height(16.dp))
         AnimatedContent(
-            targetState = sheet.paymentMethod,
+            targetState = sheet.completed,
             transitionSpec = {
-                directionalSlideTransform<PaymentMethod>(
-                    isForward = targetState.ordinal >= initialState.ordinal,
-                    offsetFraction = 5,
-                )
+                (fadeIn(tween(240)) + scaleIn(initialScale = 0.94f, animationSpec = spring(0.82f, 380f)))
+                    .togetherWith(fadeOut(tween(140)))
             },
-            label = "payMethodSlide",
-        ) { method ->
-            when (method) {
-                PaymentMethod.CASH -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val quickCash = remember(basketTotal) {
-                            val list = mutableListOf(
-                                basketTotal,
-                                (ceil(basketTotal / 50.0) * 50).toInt(),
-                                (ceil(basketTotal / 100.0) * 100).toInt(),
-                                500,
-                            ).filter { it >= basketTotal }.distinct().take(4).toMutableList()
-                            while (list.size < 4) list.add((list.lastOrNull() ?: basketTotal) + 100)
-                            list
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            quickCash.forEachIndexed { idx, amt ->
-                                val selected = sheet.cashReceived == amt
-                                AppPressScaleBox(
-                                    onClick = { onUpdateSheet { it.copy(cashReceived = amt) } },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(44.dp)
-                                        .appGlassSurface(
-                                            shape = CircleShape,
-                                            fillColor = if (selected) colors.primary else colors.surface,
-                                        ),
-                                ) {
-                                    AppText(
-                                        text = if (idx == 0) strings.exact else "₹$amt",
-                                        style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                                        color = if (selected) colors.primaryInk else colors.ink,
-                                    )
-                                }
-                            }
-                        }
+            label = "checkoutCompleteMorph",
+        ) { completed ->
+            if (completed) {
+                SaleCompletionHero(
+                    total = basketTotal,
+                    itemCount = totalItemCount,
+                    paymentMethod = sheet.paymentMethod,
+                    cashReceived = sheet.cashReceived,
+                    customerName = customers.firstOrNull { it.id == sheet.selectedCustomerId }?.name,
+                    onDoneReset = onDoneReset,
+                )
+            } else {
+                var itemsExpanded by remember { mutableStateOf(false) }
+                var customCashOpen by remember { mutableStateOf(false) }
+                val chevronRotation by animateFloatAsState(
+                    targetValue = if (itemsExpanded) 180f else 0f,
+                    animationSpec = spring(dampingRatio = 0.80f, stiffness = 420f),
+                    label = "itemsChevron",
+                )
 
-                        var customCash by remember(sheet.cashReceived) { mutableStateOf(sheet.cashReceived.toString()) }
-                        AppTextField(
-                            value = customCash,
-                            onValueChange = { txt ->
-                                val clean = txt.filter { it.isDigit() }
-                                customCash = clean
-                                onUpdateSheet { it.copy(cashReceived = clean.toIntOrNull() ?: 0) }
-                            },
-                            placeholder = "Cash received (₹)",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    AppSheetHeader(title = strings.checkout, closeLabel = strings.close, onClose = onDismiss)
 
-                        val diff = sheet.cashReceived - basketTotal
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AppText(
-                                text = if (diff >= 0) strings.changeToReturn else strings.stillNeeded,
-                                style = AppTheme.typography.bodyBold,
-                                color = if (diff >= 0) colors.price else colors.danger,
-                            )
-                            AppText(
-                                text = "₹${abs(diff)}",
-                                style = AppTheme.typography.priceLarge,
-                                color = if (diff >= 0) colors.price else colors.danger,
-                            )
-                        }
-                    }
-                }
-
-                PaymentMethod.UPI -> {
+                    // Calm Hero Total + Collapsible Items Pill (no crowded +/- wall by default)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -602,85 +448,565 @@ fun CheckoutSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            AppText(text = "UPI / PhonePe / GPay", style = AppTheme.typography.bodyBold)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             AppText(
-                                text = "Verify confirmation chime before completing.",
-                                style = AppTheme.typography.label,
+                                text = strings.total.uppercase(),
+                                style = AppTheme.typography.label.copy(letterSpacing = 0.9.sp),
                                 color = colors.inkMuted,
                             )
+                            AppText(
+                                text = "₹$basketTotal",
+                                style = AppTheme.typography.kpiHero.copy(fontSize = 36.sp),
+                                color = colors.price,
+                            )
                         }
-                        AppText(text = "₹$basketTotal", style = AppTheme.typography.priceCard, color = colors.price)
-                    }
-                }
 
-                PaymentMethod.TAB -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                        AppPressScaleBox(
+                            onClick = { itemsExpanded = !itemsExpanded },
+                            modifier = Modifier
+                                .appGlassSurface(shape = CircleShape, fillColor = colors.surface)
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
                         ) {
-                            AppText(
-                                text = strings.selectCustomer,
-                                style = AppTheme.typography.label,
-                                color = colors.inkMuted,
-                            )
-                            AppTonalPill(
-                                text = strings.addCustomer,
-                                onClick = onOpenAddCustomer,
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AppText(
+                                    text = "$totalItemCount ${if (totalItemCount == 1) strings.itemSingular else strings.itemPlural}",
+                                    style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.ink,
+                                )
+                                AppIcon(
+                                    imageVector = AppIcons.ChevronDown,
+                                    tint = colors.inkMuted,
+                                    size = 14.dp,
+                                    modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
+                                )
+                            }
                         }
-                        AppSettingsGroup {
-                            customers.forEachIndexed { idx, customer ->
-                                val chosen = sheet.selectedCustomerId == customer.id
-                                AppPressScaleBox(
-                                    onClick = { onUpdateSheet { it.copy(selectedCustomerId = customer.id) } },
+                    }
+
+                    AnimatedVisibility(
+                        visible = itemsExpanded,
+                        enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 380f)) + fadeIn(tween(180)),
+                        exit = shrinkVertically(tween(180)) + fadeOut(tween(120)),
+                    ) {
+                        Column(modifier = Modifier.padding(top = 6.dp, bottom = 12.dp)) {
+                            AppSettingsGroup {
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .then(
-                                            if (chosen) Modifier.background(colors.primarySoft) else Modifier,
-                                        )
-                                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                                        .heightIn(max = 190.dp)
+                                        .verticalScroll(rememberScrollState()),
                                 ) {
+                                    basket.forEachIndexed { idx, line ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .padding(end = 10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            ) {
+                                                AppText(
+                                                    text = line.label,
+                                                    style = AppTheme.typography.bodyBold,
+                                                    maxLines = 1,
+                                                )
+                                                AppText(
+                                                    text = "₹${line.unitPrice} × ${line.qty}",
+                                                    style = AppTheme.typography.label,
+                                                    color = colors.inkMuted,
+                                                )
+                                            }
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                AppPressScaleBox(
+                                                    onClick = { onAdjustBasketLine(line.key, -1) },
+                                                    modifier = Modifier
+                                                        .size(30.dp)
+                                                        .appGlassSurface(shape = CircleShape, fillColor = colors.background),
+                                                ) {
+                                                    AppIcon(imageVector = AppIcons.Minus, tint = colors.ink, size = 13.dp)
+                                                }
+                                                AppText(
+                                                    text = "₹${line.unitPrice * line.qty}",
+                                                    style = AppTheme.typography.priceTabular,
+                                                    color = colors.price,
+                                                )
+                                                AppPressScaleBox(
+                                                    onClick = { onAdjustBasketLine(line.key, 1) },
+                                                    modifier = Modifier
+                                                        .size(30.dp)
+                                                        .clip(CircleShape)
+                                                        .background(colors.primary),
+                                                ) {
+                                                    AppIcon(imageVector = AppIcons.Plus, tint = colors.primaryInk, size = 13.dp)
+                                                }
+                                            }
+                                        }
+                                        if (idx < basket.lastIndex) {
+                                            AppSettingsDivider()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    GlidingSegmentedTabs(
+                        items = listOf(
+                            PaymentMethod.CASH to strings.payCash,
+                            PaymentMethod.UPI to strings.payUpi,
+                            PaymentMethod.TAB to strings.payTab,
+                        ),
+                        selected = sheet.paymentMethod,
+                        onSelect = { method -> onUpdateSheet { it.copy(paymentMethod = method) } },
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+                    AnimatedContent(
+                        targetState = sheet.paymentMethod,
+                        transitionSpec = {
+                            directionalSlideTransform<PaymentMethod>(
+                                isForward = targetState.ordinal >= initialState.ordinal,
+                                offsetFraction = 5,
+                            )
+                        },
+                        label = "payMethodSlide",
+                    ) { method ->
+                        when (method) {
+                            PaymentMethod.CASH -> {
+                                val diff = sheet.cashReceived - basketTotal
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    AppSettingsGroup {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                AppText(
+                                                    text = when {
+                                                        diff == 0 -> strings.exact
+                                                        diff > 0 -> strings.changeToReturn
+                                                        else -> strings.stillNeeded
+                                                    },
+                                                    style = AppTheme.typography.bodyBold,
+                                                    color = if (diff >= 0) colors.ink else colors.danger,
+                                                )
+                                                AppText(
+                                                    text = "Received ₹${sheet.cashReceived}",
+                                                    style = AppTheme.typography.label,
+                                                    color = colors.inkMuted,
+                                                )
+                                            }
+                                            AppText(
+                                                text = if (diff == 0) "₹0" else "₹${abs(diff)}",
+                                                style = AppTheme.typography.priceLarge.copy(fontSize = 26.sp),
+                                                color = if (diff >= 0) colors.price else colors.danger,
+                                            )
+                                        }
+                                    }
+
+                                    val quickCash = remember(basketTotal) {
+                                        val list = mutableListOf(
+                                            basketTotal,
+                                            (ceil(basketTotal / 50.0) * 50).toInt(),
+                                            (ceil(basketTotal / 100.0) * 100).toInt(),
+                                            500,
+                                        ).filter { it >= basketTotal }.distinct().take(3).toMutableList()
+                                        while (list.size < 3) list.add((list.lastOrNull() ?: basketTotal) + 100)
+                                        list
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        quickCash.forEachIndexed { idx, amt ->
+                                            val selected = !customCashOpen && sheet.cashReceived == amt
+                                            AppPressScaleBox(
+                                                onClick = {
+                                                    customCashOpen = false
+                                                    onUpdateSheet { it.copy(cashReceived = amt) }
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(44.dp)
+                                                    .appGlassSurface(
+                                                        shape = CircleShape,
+                                                        fillColor = if (selected) colors.primary else colors.surface,
+                                                    ),
+                                            ) {
+                                                AppText(
+                                                    text = if (idx == 0) strings.exact else "₹$amt",
+                                                    style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = if (selected) colors.primaryInk else colors.ink,
+                                                )
+                                            }
+                                        }
+                                        AppPressScaleBox(
+                                            onClick = { customCashOpen = !customCashOpen },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(44.dp)
+                                                .appGlassSurface(
+                                                    shape = CircleShape,
+                                                    fillColor = if (customCashOpen) colors.primary else colors.surface,
+                                                ),
+                                        ) {
+                                            AppText(
+                                                text = "Custom",
+                                                style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                                                color = if (customCashOpen) colors.primaryInk else colors.ink,
+                                            )
+                                        }
+                                    }
+
+                                    AnimatedVisibility(
+                                        visible = customCashOpen,
+                                        enter = expandVertically(spring(0.85f, 400f)) + fadeIn(tween(150)),
+                                        exit = shrinkVertically(tween(150)) + fadeOut(tween(110)),
+                                    ) {
+                                        var customCash by remember(sheet.cashReceived) {
+                                            mutableStateOf(if (sheet.cashReceived == 0) "" else sheet.cashReceived.toString())
+                                        }
+                                        AppTextField(
+                                            value = customCash,
+                                            onValueChange = { txt ->
+                                                val clean = txt.filter { it.isDigit() }
+                                                customCash = clean
+                                                onUpdateSheet { it.copy(cashReceived = clean.toIntOrNull() ?: 0) }
+                                            },
+                                            placeholder = "Enter cash received (₹)",
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        )
+                                    }
+                                }
+                            }
+
+                            PaymentMethod.UPI -> {
+                                AppSettingsGroup {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 18.dp, vertical = 18.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            AppText(text = "UPI / PhonePe / GPay", style = AppTheme.typography.bodyBold)
+                                            AppText(
+                                                text = "Instant transfer · Exact amount",
+                                                style = AppTheme.typography.label,
+                                                color = colors.inkMuted,
+                                            )
+                                        }
+                                        AppText(
+                                            text = "₹$basketTotal",
+                                            style = AppTheme.typography.priceLarge.copy(fontSize = 24.sp),
+                                            color = colors.price,
+                                        )
+                                    }
+                                }
+                            }
+
+                            PaymentMethod.TAB -> {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Column {
-                                            AppText(text = customer.name, style = AppTheme.typography.bodyBold)
-                                            if (customer.note.isNotBlank()) {
-                                                AppText(
-                                                    text = customer.note,
-                                                    style = AppTheme.typography.label,
-                                                    color = colors.inkMuted,
-                                                )
-                                            }
-                                        }
                                         AppText(
-                                            text = "₹${customer.balance}",
-                                            style = AppTheme.typography.priceTabular,
-                                            color = if (customer.balance > 0) colors.secondary else colors.price,
+                                            text = strings.selectCustomer,
+                                            style = AppTheme.typography.label,
+                                            color = colors.inkMuted,
+                                        )
+                                        AppTonalPill(
+                                            text = strings.addCustomer,
+                                            onClick = onOpenAddCustomer,
                                         )
                                     }
-                                }
-                                if (idx < customers.lastIndex) {
-                                    AppSettingsDivider()
+                                    AppSettingsGroup {
+                                        customers.forEachIndexed { idx, customer ->
+                                            val chosen = sheet.selectedCustomerId == customer.id
+                                            AppPressScaleBox(
+                                                onClick = { onUpdateSheet { it.copy(selectedCustomerId = customer.id) } },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .then(
+                                                        if (chosen) Modifier.background(colors.primarySoft) else Modifier,
+                                                    )
+                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                        AppText(text = customer.name, style = AppTheme.typography.bodyBold)
+                                                        if (customer.note.isNotBlank()) {
+                                                            AppText(
+                                                                text = customer.note,
+                                                                style = AppTheme.typography.label,
+                                                                color = colors.inkMuted,
+                                                            )
+                                                        }
+                                                    }
+                                                    AppText(
+                                                        text = "₹${customer.balance}",
+                                                        style = AppTheme.typography.priceTabular,
+                                                        color = if (customer.balance > 0) colors.secondary else colors.price,
+                                                    )
+                                                }
+                                            }
+                                            if (idx < customers.lastIndex) {
+                                                AppSettingsDivider()
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
+
+                    Spacer(Modifier.height(20.dp))
+                    AppPrimaryButton(
+                        text = "${strings.completeSale} · ₹$basketTotal",
+                        icon = AppIcons.ArrowRight,
+                        onClick = onConfirmSale,
+                        enabled = basket.isNotEmpty() && (sheet.paymentMethod != PaymentMethod.TAB || sheet.selectedCustomerId != null),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class SealSpark(
+    val baseAngleRad: Float,
+    val spinRad: Float,
+    val startRadiusFactor: Float,
+    val radiusDp: Float,
+    val isAccent: Boolean,
+)
+
+@Composable
+private fun SaleCompletionHero(
+    total: Int,
+    itemCount: Int,
+    paymentMethod: PaymentMethod,
+    cashReceived: Int,
+    customerName: String?,
+    onDoneReset: () -> Unit,
+) {
+    val colors = AppTheme.colors
+    val strings = AppTheme.strings
+    val timeline = remember { Animatable(0f) }
+    val sealSpring = remember { Animatable(0.82f) }
+
+    LaunchedEffect(Unit) {
+        timeline.animateTo(1f, tween(durationMillis = 820, easing = FastOutSlowInEasing))
+    }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(380L)
+        sealSpring.animateTo(1.06f, spring(dampingRatio = 0.55f, stiffness = 460f))
+        sealSpring.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 360f))
+    }
+
+    val sparks = remember {
+        List(44) { i ->
+            val angle = (i.toFloat() / 44f) * (2f * PI.toFloat()) + (i % 3) * 0.14f
+            SealSpark(
+                baseAngleRad = angle,
+                spinRad = if (i % 2 == 0) 1.55f else 1.05f,
+                startRadiusFactor = 0.78f + (i % 5) * 0.055f,
+                radiusDp = 1.1f + (i % 4) * 0.45f,
+                isAccent = i % 3 == 0,
+            )
+        }
+    }
+
+    val checkPath = remember { Path() }
+    val segmentPath = remember { Path() }
+    val pathMeasure = remember { PathMeasure() }
+
+    val changeDue = if (paymentMethod == PaymentMethod.CASH) (cashReceived - total).coerceAtLeast(0) else 0
+    val methodLabel = when (paymentMethod) {
+        PaymentMethod.CASH -> strings.payCash
+        PaymentMethod.UPI -> strings.payUpi
+        PaymentMethod.TAB -> customerName ?: strings.payTab
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp, bottom = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(144.dp)
+                .graphicsLayer {
+                    scaleX = sealSpring.value
+                    scaleY = sealSpring.value
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.size(144.dp)) {
+                val p = timeline.value
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val sealR = 37.dp.toPx()
+
+                // Phase 1: Converging spiral of white & emerald particles pulling into the seal
+                if (p < 0.72f) {
+                    val swarmT = (p / 0.58f).coerceIn(0f, 1f)
+                    val fadeOutT = if (p > 0.46f) 1f - ((p - 0.46f) / 0.26f).coerceIn(0f, 1f) else 1f
+                    val enterFade = (p / 0.14f).coerceIn(0f, 1f)
+                    val outerMax = size.minDimension * 0.48f
+                    sparks.forEach { s ->
+                        val eased = 1f - (1f - swarmT) * (1f - swarmT)
+                        val r = lerp(outerMax * s.startRadiusFactor, sealR * 0.88f, eased)
+                        val theta = s.baseAngleRad + (1f - eased) * s.spinRad
+                        val px = cx + cos(theta) * r
+                        val py = cy + sin(theta) * r
+                        val dotAlpha = enterFade * fadeOutT * if (s.isAccent) 0.90f else 0.78f
+                        drawCircle(
+                            color = if (s.isAccent) colors.price.copy(alpha = dotAlpha) else Color.White.copy(alpha = dotAlpha),
+                            radius = s.radiusDp.dp.toPx() * lerp(1.1f, 0.55f, eased),
+                            center = Offset(px, py),
+                        )
+                    }
+                }
+
+                // Phase 2: Outward soft emerald halo pulse + circular seal disc & swept arc
+                if (p > 0.34f) {
+                    val rippleT = ((p - 0.34f) / 0.52f).coerceIn(0f, 1f)
+                    val rippleR = lerp(sealR * 0.9f, size.minDimension * 0.47f, rippleT)
+                    val rippleAlpha = (1f - rippleT) * 0.42f
+                    drawCircle(
+                        color = colors.price.copy(alpha = rippleAlpha),
+                        radius = rippleR,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = lerp(2.6.dp.toPx(), 0.6.dp.toPx(), rippleT)),
+                    )
+                }
+
+                val discT = ((p - 0.32f) / 0.26f).coerceIn(0f, 1f)
+                if (discT > 0f) {
+                    drawCircle(
+                        color = colors.price.copy(alpha = discT * 0.18f),
+                        radius = sealR * lerp(0.68f, 1f, discT),
+                        center = Offset(cx, cy),
+                    )
+                }
+
+                val ringT = ((p - 0.36f) / 0.36f).coerceIn(0f, 1f)
+                if (ringT > 0f) {
+                    drawArc(
+                        color = colors.price,
+                        startAngle = -90f,
+                        sweepAngle = 360f * ringT,
+                        useCenter = false,
+                        topLeft = Offset(cx - sealR, cy - sealR),
+                        size = Size(sealR * 2f, sealR * 2f),
+                        style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round),
+                    )
+                }
+
+                // Phase 3: Continuous path-trimmed checkmark inside the sealed ring
+                val checkT = ((p - 0.54f) / 0.36f).coerceIn(0f, 1f)
+                if (checkT > 0f) {
+                    checkPath.reset()
+                    checkPath.moveTo(cx - 14.dp.toPx(), cy + 1.dp.toPx())
+                    checkPath.lineTo(cx - 4.dp.toPx(), cy + 11.dp.toPx())
+                    checkPath.lineTo(cx + 15.dp.toPx(), cy - 10.dp.toPx())
+                    pathMeasure.setPath(checkPath, false)
+                    segmentPath.reset()
+                    pathMeasure.getSegment(0f, pathMeasure.length * checkT, segmentPath, true)
+                    drawPath(
+                        path = segmentPath,
+                        color = Color.White,
+                        style = Stroke(
+                            width = 3.2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round,
+                        ),
+                    )
                 }
             }
         }
 
-        Spacer(Modifier.height(18.dp))
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            AppText(text = strings.saleRecorded, style = AppTheme.typography.title)
+            AppText(text = strings.saleRecordedSub, style = AppTheme.typography.body, color = colors.inkMuted)
+        }
+
+        AppSettingsGroup {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 15.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    AppText(text = methodLabel, style = AppTheme.typography.bodyBold)
+                    AppText(
+                        text = "$itemCount ${if (itemCount == 1) strings.itemSingular else strings.itemPlural}",
+                        style = AppTheme.typography.label,
+                        color = colors.inkMuted,
+                    )
+                }
+                AppText(
+                    text = "₹$total",
+                    style = AppTheme.typography.priceLarge.copy(fontSize = 24.sp),
+                    color = colors.price,
+                )
+            }
+            if (changeDue > 0) {
+                AppSettingsDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppText(
+                        text = strings.changeToReturn,
+                        style = AppTheme.typography.bodyBold,
+                        color = colors.price,
+                    )
+                    AppText(
+                        text = "₹$changeDue",
+                        style = AppTheme.typography.priceLarge,
+                        color = colors.price,
+                    )
+                }
+            }
+        }
+
         AppPrimaryButton(
-            text = strings.completeSale,
+            text = strings.nextCustomer,
             icon = AppIcons.ArrowRight,
-            onClick = onConfirmSale,
-            enabled = basket.isNotEmpty() && (sheet.paymentMethod != PaymentMethod.TAB || sheet.selectedCustomerId != null),
+            onClick = onDoneReset,
             modifier = Modifier.fillMaxWidth(),
         )
     }

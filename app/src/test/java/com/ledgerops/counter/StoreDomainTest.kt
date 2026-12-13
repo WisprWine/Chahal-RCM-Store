@@ -42,8 +42,8 @@ class StoreDomainTest {
         assertTrue(defaults.enabled)
         assertFalse(defaults.chromaticAberration)
         assertTrue(defaults.depthEffect)
-        assertEquals(0.10f, defaults.surfaceOpacity)
-        assertEquals(3f, defaults.blurRadiusDp)
+        assertEquals(0.16f, defaults.surfaceOpacity)
+        assertEquals(5.5f, defaults.blurRadiusDp)
         assertEquals(36f, defaults.lensHeightDp)
         assertEquals(40f, defaults.lensAmountDp)
     }

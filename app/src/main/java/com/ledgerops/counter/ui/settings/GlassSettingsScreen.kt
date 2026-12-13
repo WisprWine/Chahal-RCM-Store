@@ -182,10 +182,10 @@ fun GlassSettingsScreen(
             Box(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
                 GlassSliderRow(
                     label = "Blur Radius",
-                    value = config.blurRadiusDp,
-                    range = 0f..24f,
-                    valueLabel = "${config.blurRadiusDp.roundToInt()} dp",
-                    onValueChange = { onUpdateConfig(config.copy(blurRadiusDp = it)) },
+                    value = config.blurRadiusDp.coerceIn(0f, 6f),
+                    range = 0f..6f,
+                    valueLabel = String.format(Locale.US, "%.1f dp", config.blurRadiusDp.coerceIn(0f, 6f)),
+                    onValueChange = { onUpdateConfig(config.copy(blurRadiusDp = it.coerceIn(0f, 6f))) },
                 )
             }
             AppSettingsDivider()

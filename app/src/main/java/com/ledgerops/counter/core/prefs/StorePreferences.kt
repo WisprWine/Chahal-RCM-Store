@@ -34,9 +34,9 @@ class StorePreferences(context: Context) {
         if (!prefs.contains(KEY_PIN_HASH)) {
             setOwnerPin("1234")
         }
-        if (prefs.getInt(KEY_GLASS_PRESET_VER, 0) < 2) {
+        if (prefs.getInt(KEY_GLASS_PRESET_VER, 0) < 3) {
             setGlassConfig(GlassNavConfig())
-            prefs.edit().putInt(KEY_GLASS_PRESET_VER, 2).apply()
+            prefs.edit().putInt(KEY_GLASS_PRESET_VER, 3).apply()
             _state.value = readSnapshot()
         }
     }
@@ -55,11 +55,11 @@ class StorePreferences(context: Context) {
         lastSyncEpochMillis = prefs.getLong(KEY_LAST_SYNC, 0L),
         glassConfig = GlassNavConfig(
             enabled = prefs.getBoolean(KEY_GLASS_ENABLED, true),
-            blurRadiusDp = prefs.getFloat(KEY_GLASS_BLUR, 3f),
+            blurRadiusDp = prefs.getFloat(KEY_GLASS_BLUR, 5.5f).coerceIn(0f, 6f),
             lensHeightDp = prefs.getFloat(KEY_GLASS_LENS_H, 36f),
             lensAmountDp = prefs.getFloat(KEY_GLASS_LENS_A, 40f),
             vibrancy = prefs.getFloat(KEY_GLASS_VIBRANCY, 2.20f),
-            surfaceOpacity = prefs.getFloat(KEY_GLASS_SURFACE_OPACITY, 0.10f),
+            surfaceOpacity = prefs.getFloat(KEY_GLASS_SURFACE_OPACITY, 0.16f),
             puckOpacity = prefs.getFloat(KEY_GLASS_PUCK_OPACITY, 0.10f),
             highlightOpacity = prefs.getFloat(KEY_GLASS_HIGHLIGHT_OPACITY, 1.00f),
             pressScale = prefs.getFloat(KEY_GLASS_PRESS_SCALE, 1.30f),

@@ -10,10 +10,12 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -48,7 +50,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow as TextShadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -61,8 +66,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import com.ledgerops.counter.core.backdrop.Backdrop
 import com.ledgerops.counter.core.backdrop.backdrops.layerBackdrop
 import com.ledgerops.counter.core.backdrop.backdrops.rememberLayerBackdrop
+import com.ledgerops.counter.core.backdrop.catalog.components.GlassNavConfig
 import com.ledgerops.counter.core.backdrop.catalog.components.LiquidBottomTab
 import com.ledgerops.counter.core.backdrop.catalog.components.LiquidBottomTabs
 import com.ledgerops.counter.core.backdrop.drawBackdrop
@@ -531,96 +538,85 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                             "${state.basketCount} ${strings.itemPlural}"
                         }
                         val cfg = state.prefs.glassConfig
-                        val dockGlassTint =
-                            if (colors.isDark) Color(0xFF060608).copy(alpha = cfg.surfaceOpacity.coerceIn(0.01f, 0.90f))
-                            else Color(0xFFFAFAFC).copy(alpha = cfg.surfaceOpacity.coerceIn(0.01f, 0.90f))
+                        val islandTextShadow = remember(colors.isDark) {
+                            TextShadow(
+                                color = Color.Black.copy(alpha = if (colors.isDark) 0.72f else 0.16f),
+                                offset = Offset(0f, 1.5f),
+                                blurRadius = 5f,
+                            )
+                        }
+                        val secondaryIslandText =
+                            if (colors.isDark) Color.White.copy(alpha = 0.78f) else colors.ink.copy(alpha = 0.72f)
                         Row(
-                            modifier = flightController.modifierForDock()
-                                .fillMaxWidth()
-                                .height(62.dp)
-                                .graphicsLayer {
-                                    translationY = flightController.dockSpringY
-                                    scaleX = flightController.dockSpringScale
-                                    scaleY = flightController.dockSpringScale
-                                }
-                                .drawBackdrop(
-                                    backdrop = layerBackdrop,
-                                    shape = { CircleShape },
-                                    effects = {
-                                        if (cfg.enabled) {
-                                            colorControls(saturation = cfg.vibrancy)
-                                            if (cfg.blurRadiusDp > 0.15f) {
-                                                blur(cfg.blurRadiusDp.dp.toPx())
-                                            }
-                                            val maxSafeH = minOf(size.width, size.height) * 0.48f
-                                            val hPx = minOf(cfg.lensHeightDp.dp.toPx(), maxSafeH)
-                                            val aPx = cfg.lensAmountDp.dp.toPx()
-                                            if (hPx > 0.5f && aPx > 0.5f) {
-                                                lens(
-                                                    refractionHeight = hPx,
-                                                    refractionAmount = aPx,
-                                                    depthEffect = cfg.depthEffect,
-                                                    chromaticAberration = cfg.chromaticAberration,
-                                                )
-                                            }
-                                        }
-                                    },
-                                    highlight = {
-                                        Highlight(
-                                            width = 0.85.dp,
-                                            blurRadius = 1.dp,
-                                            alpha = cfg.highlightOpacity.coerceIn(0f, 1f),
-                                            style = HighlightStyle.Default(
-                                                color = Color.White.copy(alpha = if (colors.isDark) 0.58f else 0.86f),
-                                            ),
-                                        )
-                                    },
-                                    shadow = {
-                                        Shadow(
-                                            radius = 20.dp,
-                                            color = if (colors.isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.14f),
-                                        )
-                                    },
-                                    onDrawSurface = { drawRect(dockGlassTint) },
-                                )
-                                .padding(horizontal = 18.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            AnimatedVisibility(
+                                visible = state.canUndo,
+                                enter = fadeIn(tween(180)) +
+                                    scaleIn(initialScale = 0.72f, animationSpec = spring(0.75f, 380f)) +
+                                    expandHorizontally(animationSpec = spring(0.80f, 380f)),
+                                exit = fadeOut(tween(140)) +
+                                    scaleOut(targetScale = 0.72f, animationSpec = tween(140)) +
+                                    shrinkHorizontally(animationSpec = tween(160)),
                             ) {
-                                AppText(
-                                    text = "₹$displayedTotal",
-                                    style = AppTheme.typography.priceLarge.copy(fontSize = 23.sp),
-                                    color = colors.price,
-                                )
-                                AppText(
-                                    text = itemCountLabel,
-                                    style = AppTheme.typography.label,
-                                    color = colors.inkMuted,
-                                )
+                                AppPressScaleBox(
+                                    onClick = {
+                                        feedback.undo()
+                                        flightController.clearImmediate()
+                                        viewModel.undoBasket()
+                                    },
+                                    modifier = Modifier
+                                        .size(62.dp)
+                                        .liquidGlassCapsuleSurface(
+                                            backdrop = layerBackdrop,
+                                            config = cfg,
+                                            isDark = colors.isDark,
+                                        ),
+                                ) {
+                                    AppIcon(imageVector = AppIcons.Undo, tint = colors.ink, size = 20.dp)
+                                }
                             }
 
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = flightController.modifierForDock()
+                                    .weight(1f)
+                                    .height(62.dp)
+                                    .graphicsLayer {
+                                        translationY = flightController.dockSpringY
+                                        scaleX = flightController.dockSpringScale
+                                        scaleY = flightController.dockSpringScale
+                                    }
+                                    .liquidGlassCapsuleSurface(
+                                        backdrop = layerBackdrop,
+                                        config = cfg,
+                                        isDark = colors.isDark,
+                                    )
+                                    .padding(start = 18.dp, end = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                if (state.canUndo) {
-                                    AppPressScaleBox(
-                                        onClick = {
-                                            feedback.undo()
-                                            flightController.clearImmediate()
-                                            viewModel.undoBasket()
-                                        },
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .appGlassSurface(shape = CircleShape, fillColor = colors.surface),
-                                    ) {
-                                        AppIcon(imageVector = AppIcons.Undo, tint = colors.ink, size = 16.dp)
-                                    }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    AppText(
+                                        text = "₹$displayedTotal",
+                                        style = AppTheme.typography.priceLarge.copy(
+                                            fontSize = 23.sp,
+                                            shadow = islandTextShadow,
+                                        ),
+                                        color = colors.price,
+                                        modifier = flightController.modifierForAmountTarget(),
+                                    )
+                                    AppText(
+                                        text = itemCountLabel,
+                                        style = AppTheme.typography.label.copy(shadow = islandTextShadow),
+                                        color = secondaryIslandText,
+                                    )
                                 }
+
                                 AppPrimaryButton(
                                     text = strings.checkout,
                                     icon = AppIcons.ArrowRight,
@@ -628,13 +624,13 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                         feedback.tap()
                                         viewModel.openCheckout()
                                     },
-                                    height = 42.dp,
+                                    height = 44.dp,
                                 )
                             }
                         }
                     }
 
-                    // Convx Liquid Glass Floating Capsule Navigation Bar (Clear Glass, Physics Puck, No Chromatic Dispersion by default)
+                    // Liquid Glass Floating Capsule Navigation Bar
                     val navItems = listOf(
                         Triple(MainTab.COUNTER, strings.navCounter, AppIcons.CounterGrid),
                         Triple(MainTab.TO_BUY, strings.navToBuy, AppIcons.Camera),
@@ -642,6 +638,15 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                         Triple(MainTab.OWNER, strings.navOwner, AppIcons.Lock),
                     )
                     val selectedIndex = MainTab.entries.indexOf(state.activeTab).coerceIn(0, navItems.lastIndex)
+                    val navInactiveTint =
+                        if (colors.isDark) Color.White.copy(alpha = 0.78f) else colors.ink.copy(alpha = 0.72f)
+                    val navTextShadow = remember(colors.isDark) {
+                        TextShadow(
+                            color = Color.Black.copy(alpha = if (colors.isDark) 0.72f else 0.16f),
+                            offset = Offset(0f, 1.5f),
+                            blurRadius = 5f,
+                        )
+                    }
 
                     LiquidBottomTabs(
                         selectedTabIndex = { selectedIndex },
@@ -662,7 +667,6 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     ) {
                         navItems.forEach { (tab, label, icon) ->
                             val selected = state.activeTab == tab
-                            val tint = colors.inkMuted
                             val pendingToBuy = if (tab == MainTab.TO_BUY) state.toBuyNotes.count { !it.bought } else 0
                             val heldBills = if (tab == MainTab.BILLS) state.heldBaskets.size else 0
                             val badge = pendingToBuy + heldBills
@@ -671,7 +675,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                 Box {
                                     AppIcon(
                                         imageVector = icon,
-                                        tint = tint,
+                                        tint = navInactiveTint,
                                         size = 19.dp,
                                     )
                                     if (badge > 0) {
@@ -689,8 +693,9 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                     text = label,
                                     style = AppTheme.typography.tab.copy(
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        shadow = navTextShadow,
                                     ),
-                                    color = tint,
+                                    color = navInactiveTint,
                                     maxLines = 1,
                                 )
                             }
@@ -991,6 +996,80 @@ fun StoreAppRoot(viewModel: MainViewModel) {
             )
         }
     }
+}
+
+private fun Modifier.liquidGlassCapsuleSurface(
+    backdrop: Backdrop,
+    config: GlassNavConfig,
+    isDark: Boolean,
+): Modifier {
+    val fillTint =
+        if (isDark) Color(0xFF060608).copy(alpha = config.surfaceOpacity.coerceIn(0.01f, 0.90f))
+        else Color(0xFFFAFAFC).copy(alpha = config.surfaceOpacity.coerceIn(0.01f, 0.90f))
+    return drawBackdrop(
+        backdrop = backdrop,
+        shape = { CircleShape },
+        effects = {
+            if (config.enabled) {
+                colorControls(
+                    brightness = if (isDark) -0.10f else 0.06f,
+                    contrast = 0.86f,
+                    saturation = config.vibrancy,
+                )
+                val clampedBlur = config.blurRadiusDp.coerceIn(0f, 6f)
+                if (clampedBlur > 0.15f) {
+                    blur(clampedBlur.dp.toPx())
+                }
+                val maxSafeH = minOf(size.width, size.height) * 0.48f
+                val hPx = minOf(config.lensHeightDp.dp.toPx(), maxSafeH)
+                val aPx = config.lensAmountDp.dp.toPx()
+                if (hPx > 0.5f && aPx > 0.5f) {
+                    lens(
+                        refractionHeight = hPx,
+                        refractionAmount = aPx,
+                        depthEffect = config.depthEffect,
+                        chromaticAberration = config.chromaticAberration,
+                    )
+                }
+            }
+        },
+        highlight = {
+            Highlight(
+                width = 0.85.dp,
+                blurRadius = 1.dp,
+                alpha = config.highlightOpacity.coerceIn(0f, 1f),
+                style = HighlightStyle.Default(
+                    color = Color.White.copy(alpha = if (isDark) 0.58f else 0.86f),
+                ),
+            )
+        },
+        shadow = {
+            Shadow(
+                radius = 20.dp,
+                color = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.14f),
+            )
+        },
+        onDrawSurface = {
+            drawRect(fillTint)
+            drawRect(
+                Brush.verticalGradient(
+                    colors = if (isDark) {
+                        listOf(
+                            Color.White.copy(alpha = 0.05f),
+                            Color.Black.copy(alpha = 0.16f),
+                            Color.Black.copy(alpha = 0.24f),
+                        )
+                    } else {
+                        listOf(
+                            Color.White.copy(alpha = 0.22f),
+                            Color.White.copy(alpha = 0.14f),
+                            Color.Black.copy(alpha = 0.04f),
+                        )
+                    },
+                ),
+            )
+        },
+    )
 }
 
 private fun applyCapturedPhoto(target: PhotoTarget, savedPath: String, viewModel: MainViewModel) {

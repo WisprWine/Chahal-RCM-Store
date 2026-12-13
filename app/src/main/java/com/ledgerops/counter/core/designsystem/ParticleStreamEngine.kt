@@ -65,6 +65,7 @@ internal class ParticleBurst(
 @Stable
 class ParticleFlightController {
     var dockRect by mutableStateOf(Rect.Zero)
+    var amountRect by mutableStateOf(Rect.Zero)
     private val anchors = mutableStateMapOf<String, Offset>()
     private val activeBursts = mutableListOf<ParticleBurst>()
 
@@ -113,11 +114,24 @@ class ParticleFlightController {
         }
     }
 
+    fun modifierForAmountTarget(): Modifier = Modifier.onGloballyPositioned { coords ->
+        val b = coords.boundsInRoot()
+        if (!b.isEmpty) {
+            amountRect = b
+        }
+    }
+
+    private fun resolveNumberTarget(screen: Offset): Offset = when {
+        !amountRect.isEmpty -> amountRect.center
+        !dockRect.isEmpty -> Offset(dockRect.left + dockRect.width * 0.22f, dockRect.center.y)
+        else -> Offset(screen.x * 0.24f, screen.y - 260f)
+    }
+
     fun launchForward(anchorKey: String, amountRs: Int) {
         if (amountRs <= 0) return
         val screen = screenExtent
         val start = anchors[anchorKey] ?: Offset(screen.x * 0.5f, screen.y * 0.45f)
-        val end = if (!dockRect.isEmpty) dockRect.center else Offset(screen.x * 0.5f, screen.y - 260f)
+        val end = resolveNumberTarget(screen)
         enqueueBurst(reverse = false, amountRs = amountRs, startAnchor = start, endAnchor = end)
     }
 
@@ -125,7 +139,7 @@ class ParticleFlightController {
         if (amountRs <= 0) return
         val screen = screenExtent
         val end = anchors[anchorKey] ?: Offset(screen.x * 0.5f, screen.y * 0.45f)
-        val start = if (!dockRect.isEmpty) dockRect.center else Offset(screen.x * 0.5f, screen.y - 260f)
+        val start = resolveNumberTarget(screen)
         enqueueBurst(reverse = true, amountRs = amountRs, startAnchor = start, endAnchor = end)
         dockSpringVelY += 2.2f
         dockSpringVelScale -= 0.03f

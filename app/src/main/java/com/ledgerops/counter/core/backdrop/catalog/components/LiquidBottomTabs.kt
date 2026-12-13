@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -54,6 +55,7 @@ import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
 import com.ledgerops.counter.core.backdrop.Backdrop
 import com.ledgerops.counter.core.backdrop.backdrops.layerBackdrop
+import com.ledgerops.counter.core.backdrop.backdrops.rememberCombinedBackdrop
 import com.ledgerops.counter.core.backdrop.backdrops.rememberLayerBackdrop
 import com.ledgerops.counter.core.backdrop.catalog.utils.DampedDragAnimation
 import com.ledgerops.counter.core.backdrop.catalog.utils.InteractiveHighlight
@@ -75,11 +77,11 @@ import kotlin.math.sign
 @Immutable
 data class GlassNavConfig(
     val enabled: Boolean = true,
-    val blurRadiusDp: Float = 3f,
+    val blurRadiusDp: Float = 5.5f,
     val lensHeightDp: Float = 36f,
     val lensAmountDp: Float = 40f,
     val vibrancy: Float = 2.20f,
-    val surfaceOpacity: Float = 0.10f,
+    val surfaceOpacity: Float = 0.16f,
     val puckOpacity: Float = 0.10f,
     val highlightOpacity: Float = 1.00f,
     val pressScale: Float = 1.30f,
@@ -104,7 +106,9 @@ fun LiquidBottomTabs(
         if (isDark) Color(0xFF060608).copy(alpha = config.surfaceOpacity.coerceIn(0.01f, 0.90f))
         else Color(0xFFFAFAFC).copy(alpha = config.surfaceOpacity.coerceIn(0.01f, 0.90f))
     val innerHeight = height - 8.dp
+    val islandBackdrop = rememberLayerBackdrop()
     val tabsBackdrop = rememberLayerBackdrop()
+    val puckBackdrop = rememberCombinedBackdrop(backdrop, islandBackdrop, tabsBackdrop)
 
     val selectedTabIndexState by rememberUpdatedState(selectedTabIndex)
     val onTabSelectedState by rememberUpdatedState(onTabSelected)
@@ -260,18 +264,24 @@ fun LiquidBottomTabs(
     ) {
         val capsuleShape = RoundedCornerShape(percent = 50)
 
-        // 1) Outer Clear Liquid Glass Shell (refracts scrolling screen backdrop cleanly)
+        // 1) Outer Clear Liquid Glass Shell (refracts scrolling screen backdrop cleanly & exports island surface)
         Box(
             Modifier
                 .graphicsLayer { translationX = panelOffset }
                 .drawBackdrop(
                     backdrop = backdrop,
+                    exportedBackdrop = islandBackdrop,
                     shape = { capsuleShape },
                     effects = {
                         if (config.enabled) {
-                            colorControls(saturation = config.vibrancy)
-                            if (config.blurRadiusDp > 0.15f) {
-                                blur(config.blurRadiusDp.dp.toPx())
+                            colorControls(
+                                brightness = if (isDark) -0.10f else 0.06f,
+                                contrast = 0.86f,
+                                saturation = config.vibrancy,
+                            )
+                            val clampedBlur = config.blurRadiusDp.coerceIn(0f, 6f)
+                            if (clampedBlur > 0.15f) {
+                                blur(clampedBlur.dp.toPx())
                             }
                             val maxSafeHeight = minOf(size.width, size.height) * 0.48f
                             val hPx = minOf(config.lensHeightDp.dp.toPx(), maxSafeHeight)
@@ -308,7 +318,26 @@ fun LiquidBottomTabs(
                         scaleX = scale
                         scaleY = scale
                     },
-                    onDrawSurface = { drawRect(resolvedContainerColor) },
+                    onDrawSurface = {
+                        drawRect(resolvedContainerColor)
+                        drawRect(
+                            Brush.verticalGradient(
+                                colors = if (isDark) {
+                                    listOf(
+                                        Color.White.copy(alpha = 0.05f),
+                                        Color.Black.copy(alpha = 0.16f),
+                                        Color.Black.copy(alpha = 0.24f),
+                                    )
+                                } else {
+                                    listOf(
+                                        Color.White.copy(alpha = 0.22f),
+                                        Color.White.copy(alpha = 0.14f),
+                                        Color.Black.copy(alpha = 0.04f),
+                                    )
+                                },
+                            ),
+                        )
+                    },
                 )
                 .then(interactiveHighlight.modifier)
                 .height(height)
@@ -404,14 +433,15 @@ fun LiquidBottomTabs(
             if (isDark) Color.White.copy(alpha = config.puckOpacity.coerceIn(0.01f, 0.45f))
             else Color.Black.copy(alpha = config.puckOpacity.coerceIn(0.01f, 0.40f) * 0.55f)
 
-        // 4A) Puck Glass Lens over Screen Content Backdrop (clear droplet refraction + rim highlight)
+        // 4) Unified Puck Glass Lens over Combined(screen, island, active tabs):
+        // refracts the frosted/tinted ISLAND ITSELF + crisp active icon with zero duplicates!
         Box(
             slotPlacement
                 .height(innerHeight)
                 .fillMaxWidth(1f / tabsCount.coerceAtLeast(1))
                 .then(slotGrowth)
                 .drawBackdrop(
-                    backdrop = backdrop,
+                    backdrop = puckBackdrop,
                     shape = { capsuleShape },
                     effects = {
                         if (config.enabled) {
@@ -451,37 +481,6 @@ fun LiquidBottomTabs(
                     onDrawSurface = {
                         drawRect(puckFillColor)
                     },
-                ),
-        )
-
-        // 4B) Puck Active Tab Lens over tabsBackdrop (refracts ONLY the magnified active icon, zero duplicates!)
-        Box(
-            slotPlacement
-                .height(innerHeight)
-                .fillMaxWidth(1f / tabsCount.coerceAtLeast(1))
-                .then(slotGrowth)
-                .drawBackdrop(
-                    backdrop = tabsBackdrop,
-                    shape = { capsuleShape },
-                    effects = {
-                        if (config.enabled) {
-                            val progress = dampedDragAnimation.pressProgress
-                            val lensMult = lerp(0.30f, 0.85f, progress)
-                            val maxSafeHeight = minOf(size.width, size.height) * 0.46f
-                            val hPx = minOf((config.lensHeightDp * lensMult).dp.toPx(), maxSafeHeight)
-                            val aPx = (config.lensAmountDp * lensMult).dp.toPx()
-                            if (hPx > 0.5f && aPx > 0.5f) {
-                                lens(
-                                    refractionHeight = hPx,
-                                    refractionAmount = aPx,
-                                    depthEffect = config.depthEffect,
-                                    chromaticAberration = config.chromaticAberration,
-                                )
-                            }
-                        }
-                    },
-                    highlight = null,
-                    shadow = null,
                 ),
         )
     }
