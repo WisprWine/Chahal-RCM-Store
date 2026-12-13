@@ -309,6 +309,7 @@ fun GlassSettingsScreen(
                                 .weight(1f)
                                 .height(60.dp)
                                 .clip(RoundedCornerShape(14.dp))
+                                .border(0.75.dp, colors.cardBorder, RoundedCornerShape(14.dp))
                                 .background(Brush.verticalGradient(listOf(c, c.copy(alpha = 0.35f)))),
                             contentAlignment = Alignment.Center,
                         ) {

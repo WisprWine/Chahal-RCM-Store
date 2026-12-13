@@ -104,7 +104,7 @@ fun LiquidBottomTabs(
 ) {
     val resolvedContainerColor =
         if (isDark) Color(0xFF060608).copy(alpha = config.surfaceOpacity.coerceIn(0.01f, 0.90f))
-        else Color(0xFFFAFAFC).copy(alpha = config.surfaceOpacity.coerceIn(0.01f, 0.90f))
+        else Color(0xFFFFFFFF).copy(alpha = (config.surfaceOpacity + 0.14f).coerceIn(0.20f, 0.85f))
     val innerHeight = height - 8.dp
     val islandBackdrop = rememberLayerBackdrop()
     val tabsBackdrop = rememberLayerBackdrop()
@@ -194,6 +194,7 @@ fun LiquidBottomTabs(
                     var isDragging = false
                     var dragStartValue = dampedDragAnimation.value
                     var cumulativeDx = 0f
+                    var cumulativeDy = 0f
                     val touchSlop = viewConfiguration.touchSlop
 
                     while (true) {
@@ -236,7 +237,8 @@ fun LiquidBottomTabs(
 
                         val delta = change.positionChange()
                         cumulativeDx += delta.x
-                        if (!isDragging && abs(cumulativeDx) > touchSlop) {
+                        cumulativeDy += delta.y
+                        if (!isDragging && abs(cumulativeDx) > touchSlop && abs(cumulativeDx) > abs(cumulativeDy) * 1.15f) {
                             isDragging = true
                             // If finger started dragging from another tab, smoothly pick up under finger
                             dragStartValue = if (abs(downTabFloat - dampedDragAnimation.value) > 0.65f) {
@@ -302,14 +304,14 @@ fun LiquidBottomTabs(
                             blurRadius = 1.dp,
                             alpha = config.highlightOpacity.coerceIn(0f, 1f),
                             style = HighlightStyle.Default(
-                                color = Color.White.copy(alpha = if (isDark) 0.58f else 0.86f),
+                                color = if (isDark) Color.White.copy(alpha = 0.58f) else Color(0xFF090A0D).copy(alpha = 0.16f),
                             ),
                         )
                     },
                     shadow = {
                         Shadow(
                             radius = 20.dp,
-                            color = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.14f),
+                            color = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.12f),
                         )
                     },
                     layerBlock = {
@@ -330,9 +332,9 @@ fun LiquidBottomTabs(
                                     )
                                 } else {
                                     listOf(
-                                        Color.White.copy(alpha = 0.22f),
-                                        Color.White.copy(alpha = 0.14f),
-                                        Color.Black.copy(alpha = 0.04f),
+                                        Color.White.copy(alpha = 0.28f),
+                                        Color(0xFFE8ECF5).copy(alpha = 0.14f),
+                                        Color.Black.copy(alpha = 0.03f),
                                     )
                                 },
                             ),
@@ -431,7 +433,7 @@ fun LiquidBottomTabs(
 
         val puckFillColor =
             if (isDark) Color.White.copy(alpha = config.puckOpacity.coerceIn(0.01f, 0.45f))
-            else Color.Black.copy(alpha = config.puckOpacity.coerceIn(0.01f, 0.40f) * 0.55f)
+            else Color.White.copy(alpha = (config.puckOpacity + 0.16f).coerceIn(0.22f, 0.60f))
 
         // 4) Unified Puck Glass Lens over Combined(screen, island, active tabs):
         // refracts the frosted/tinted ISLAND ITSELF + crisp active icon with zero duplicates!

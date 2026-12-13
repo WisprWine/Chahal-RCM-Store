@@ -923,6 +923,7 @@ private fun SaleCompletionHero(
                 val cy = size.height / 2f
                 val sealR = 40.dp.toPx()
 
+                val sparkPrimary = if (colors.isDark) Color.White else Color(0xFFF59E0B)
                 // Ambient luminous emerald aura behind medallion
                 val auraAlpha = ((p - 0.18f) / 0.40f).coerceIn(0f, 1f) * 0.28f
                 if (auraAlpha > 0f) {
@@ -953,7 +954,7 @@ private fun SaleCompletionHero(
                         val py = cy + sin(theta) * r
                         val dotAlpha = enterFade * fadeOutT * if (s.isAccent) 0.92f else 0.82f
                         drawCircle(
-                            color = if (s.isAccent) colors.price.copy(alpha = dotAlpha) else Color.White.copy(alpha = dotAlpha),
+                            color = if (s.isAccent) colors.price.copy(alpha = dotAlpha) else sparkPrimary.copy(alpha = dotAlpha),
                             radius = s.radiusDp.dp.toPx() * lerp(1.1f, 0.55f, eased),
                             center = Offset(px, py),
                         )
@@ -973,7 +974,7 @@ private fun SaleCompletionHero(
                         val py = cy + sin(theta) * r + burstT * burstT * 6.dp.toPx()
                         val dotAlpha = burstFade * if (s.isAccent) 0.90f else 0.85f
                         drawCircle(
-                            color = if (s.isAccent) colors.price.copy(alpha = dotAlpha) else Color.White.copy(alpha = dotAlpha),
+                            color = if (s.isAccent) colors.price.copy(alpha = dotAlpha) else sparkPrimary.copy(alpha = dotAlpha),
                             radius = s.radiusDp.dp.toPx() * lerp(1.15f, 0.35f, eased),
                             center = Offset(px, py),
                         )
@@ -995,11 +996,11 @@ private fun SaleCompletionHero(
                     }
                 }
 
-                // Pure black center seal backing + subtle emerald sheen + bright ring sweep
+                // Rich emerald center seal medallion + crisp bright ring sweep (high contrast in Light & Dark)
                 val discT = ((p - 0.28f) / 0.24f).coerceIn(0f, 1f)
                 if (discT > 0f) {
                     drawCircle(
-                        color = colors.price.copy(alpha = discT * 0.22f),
+                        color = colors.price.copy(alpha = discT * if (colors.isDark) 0.92f else 1f),
                         radius = sealR * lerp(0.65f, 1f, discT),
                         center = Offset(cx, cy),
                     )
@@ -1051,9 +1052,9 @@ private fun SaleCompletionHero(
         ) {
             AppBadge(
                 text = "PAID · $methodLabel".uppercase(),
-                color = colors.priceSoft,
+                color = if (colors.isDark) Color.Black else colors.priceSoft,
                 textColor = colors.price,
-                glassBorder = false,
+                glassBorder = colors.isDark,
             )
             AppText(text = strings.saleRecorded, style = AppTheme.typography.title)
         }

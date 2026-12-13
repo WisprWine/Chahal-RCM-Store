@@ -94,7 +94,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** Exact Domchat pure-black surface with razor-thin 0.5dp vertical specular glass border. */
+/** Domchat pure-black glass surface in Dark mode; crisp elevated Apple card in Light mode. */
 @Composable
 fun Modifier.appGlassSurface(
     shape: Shape,
@@ -104,23 +104,30 @@ fun Modifier.appGlassSurface(
 ): Modifier {
     val colors = AppTheme.colors
     val bg = fillColor ?: if (elevated) colors.surfaceElevated else colors.surface
+    val resolvedWidth = if (colors.isDark) borderWidth else borderWidth.coerceAtLeast(0.75.dp)
     val borderBrush = if (elevated && colors.isDark) {
         Brush.verticalGradient(
             0.0f to Color.White.copy(alpha = 0.34f),
             0.40f to Color.White.copy(alpha = 0.10f),
             1.0f to Color.Transparent,
         )
-    } else {
+    } else if (colors.isDark) {
         Brush.verticalGradient(
             0.0f to colors.specularTop,
             0.45f to colors.specularMid,
             1.0f to colors.specularBottom,
         )
+    } else {
+        Brush.verticalGradient(
+            0.0f to Color(0x1E090A0D),
+            0.50f to Color(0x14090A0D),
+            1.0f to Color(0x10090A0D),
+        )
     }
     return this
         .clip(shape)
         .background(bg)
-        .border(width = borderWidth, brush = borderBrush, shape = shape)
+        .border(width = resolvedWidth, brush = borderBrush, shape = shape)
 }
 
 @Composable
@@ -354,15 +361,17 @@ fun AppBadge(
     modifier: Modifier = Modifier,
     glassBorder: Boolean = true,
 ) {
+    val colors = AppTheme.colors
+    val resolvedFill = if (colors.isDark) Color.Black else color
     Box(
         modifier = modifier
             .then(
-                if (glassBorder) {
-                    Modifier.appGlassSurface(shape = CircleShape, fillColor = color)
+                if (colors.isDark || glassBorder) {
+                    Modifier.appGlassSurface(shape = CircleShape, fillColor = resolvedFill)
                 } else {
                     Modifier
                         .clip(CircleShape)
-                        .background(color)
+                        .background(resolvedFill)
                 },
             )
             .padding(horizontal = 10.dp, vertical = 4.dp),

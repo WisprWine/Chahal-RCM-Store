@@ -431,6 +431,10 @@ private fun FastSellerFadeCard(
             .appGlassSurface(shape = shape, elevated = true),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+            val hasPhoto = item.photoPath.isNotBlank()
+            val cardTitleInk = if (hasPhoto || colors.isDark) Color.White else colors.ink
+            val cardPriceInk = if (hasPhoto || colors.isDark) Color(0xFF34D399) else colors.price
+
             ProductFullBleedArt(
                 photoPath = item.photoPath,
                 title = item.mainName,
@@ -441,12 +445,21 @@ private fun FastSellerFadeCard(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.36f to Color.Black.copy(alpha = 0.10f),
-                            0.68f to Color.Black.copy(alpha = 0.78f),
-                            1.0f to Color.Black.copy(alpha = 0.94f),
-                        ),
+                        if (hasPhoto || colors.isDark) {
+                            Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                0.36f to Color.Black.copy(alpha = 0.10f),
+                                0.68f to Color.Black.copy(alpha = 0.78f),
+                                1.0f to Color.Black.copy(alpha = 0.94f),
+                            )
+                        } else {
+                            Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                0.45f to Color.White.copy(alpha = 0.12f),
+                                0.78f to Color.White.copy(alpha = 0.86f),
+                                1.0f to Color.White.copy(alpha = 0.96f),
+                            )
+                        },
                     ),
             )
 
@@ -462,6 +475,9 @@ private fun FastSellerFadeCard(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(Color.White)
+                        .then(
+                            if (!colors.isDark) Modifier.border(0.6.dp, Color(0x18090A0D), CircleShape) else Modifier,
+                        )
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     RollingCounterText(
@@ -483,13 +499,13 @@ private fun FastSellerFadeCard(
                 AppText(
                     text = item.mainName,
                     style = AppTheme.typography.cardTitle.copy(fontSize = 13.5.sp),
-                    color = Color.White,
+                    color = cardTitleInk,
                     maxLines = 2,
                 )
                 AppText(
                     text = if (item.pricingType == PricingType.LOOSE) "₹$displayPrice/kg" else "₹$displayPrice",
                     style = AppTheme.typography.priceCard.copy(fontSize = 15.5.sp),
-                    color = Color(0xFF34D399),
+                    color = cardPriceInk,
                     maxLines = 1,
                 )
             }
@@ -555,28 +571,43 @@ private fun TallBleedCounterCard(
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
+                val hasPhoto = item.photoPath.isNotBlank()
+                val lightCleanCard = !hasPhoto && !colors.isDark
+                val metaInk = if (lightCleanCard) colors.inkMuted else Color.White.copy(alpha = 0.68f)
+                val titleInk = if (lightCleanCard) colors.ink else Color.White
+                val priceInk = if (lightCleanCard) colors.price else Color(0xFF34D399)
+
                 ProductFullBleedArt(
                     photoPath = item.photoPath,
                     title = item.mainName,
                     modifier = Modifier.fillMaxSize(),
                 )
 
-                // Crisp bottom bleed dark fade so overlaid text stays 100% legible on any photo
+                // Bottom fade so overlaid text stays crystal sharp on any photo or light card
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
-                            Brush.verticalGradient(
-                                0.0f to Color.Transparent,
-                                0.34f to Color.Black.copy(alpha = 0.08f),
-                                0.60f to Color.Black.copy(alpha = 0.68f),
-                                0.84f to Color.Black.copy(alpha = 0.90f),
-                                1.0f to Color.Black.copy(alpha = 0.97f),
-                            ),
+                            if (lightCleanCard) {
+                                Brush.verticalGradient(
+                                    0.0f to Color.Transparent,
+                                    0.42f to Color.White.copy(alpha = 0.14f),
+                                    0.72f to Color.White.copy(alpha = 0.86f),
+                                    1.0f to Color.White.copy(alpha = 0.96f),
+                                )
+                            } else {
+                                Brush.verticalGradient(
+                                    0.0f to Color.Transparent,
+                                    0.34f to Color.Black.copy(alpha = 0.08f),
+                                    0.60f to Color.Black.copy(alpha = 0.68f),
+                                    0.84f to Color.Black.copy(alpha = 0.90f),
+                                    1.0f to Color.Black.copy(alpha = 0.97f),
+                                )
+                            },
                         ),
                 )
 
-                // Top corner tag pill for Sizes or Loose weight clarity: pure black + Domchat glassy border
+                // Top corner tag pill: black glassy border in Dark mode, crisp white card pill in Light mode
                 if (item.pricingType != PricingType.SINGLE) {
                     AppBadge(
                         text = if (item.pricingType == PricingType.VARIANTS) {
@@ -584,8 +615,8 @@ private fun TallBleedCounterCard(
                         } else {
                             strings.looseTag
                         },
-                        color = Color.Black,
-                        textColor = Color.White,
+                        color = if (colors.isDark) Color.Black else Color.White,
+                        textColor = if (colors.isDark) Color.White else colors.ink,
                         glassBorder = true,
                         modifier = Modifier
                             .align(Alignment.TopStart)
@@ -603,13 +634,13 @@ private fun TallBleedCounterCard(
                     AppText(
                         text = subMeta,
                         style = AppTheme.typography.label.copy(fontSize = 11.5.sp),
-                        color = Color.White.copy(alpha = 0.68f),
+                        color = metaInk,
                         maxLines = 1,
                     )
                     AppText(
                         text = item.mainName,
                         style = AppTheme.typography.cardTitle,
-                        color = Color.White,
+                        color = titleInk,
                         maxLines = 2,
                     )
                     Spacer(Modifier.height(4.dp))
@@ -624,7 +655,7 @@ private fun TallBleedCounterCard(
                             AppText(
                                 text = priceDisplay,
                                 style = AppTheme.typography.priceCard,
-                                color = Color(0xFF34D399),
+                                color = priceInk,
                                 maxLines = 1,
                             )
                         }
@@ -634,7 +665,10 @@ private fun TallBleedCounterCard(
                                 modifier = anchorModifier
                                     .size(36.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White),
+                                    .background(Color.White)
+                                    .then(
+                                        if (!colors.isDark) Modifier.border(0.6.dp, Color(0x1C090A0D), CircleShape) else Modifier,
+                                    ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 AppIcon(
@@ -649,6 +683,9 @@ private fun TallBleedCounterCard(
                                     .height(36.dp)
                                     .clip(CircleShape)
                                     .background(Color.White)
+                                    .then(
+                                        if (!colors.isDark) Modifier.border(0.6.dp, Color(0x1C090A0D), CircleShape) else Modifier,
+                                    )
                                     .padding(horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -710,7 +747,7 @@ fun ProductFullBleedArt(
                     colors = if (colors.isDark) {
                         listOf(Color(0xFF060608), Color(0xFF000000))
                     } else {
-                        listOf(Color(0xFF14151A), Color(0xFF08080A))
+                        listOf(Color(0xFFFDFDFE), Color(0xFFEAECEF))
                     },
                 ),
             ),
@@ -719,7 +756,7 @@ fun ProductFullBleedArt(
             AppText(
                 text = initial,
                 style = AppTheme.typography.displayHero.copy(fontSize = 46.sp),
-                color = Color.White.copy(alpha = 0.24f),
+                color = if (colors.isDark) Color.White.copy(alpha = 0.24f) else Color(0xFF090A0D).copy(alpha = 0.14f),
             )
         }
     }

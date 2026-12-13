@@ -25,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,8 +37,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -51,12 +50,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow as TextShadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -120,6 +121,7 @@ import com.ledgerops.counter.ui.tobuy.SnapToBuySheet
 import com.ledgerops.counter.ui.tobuy.ToBuyScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 private enum class PhotoTarget { TO_BUY, RETURN, ITEM }
 
@@ -202,19 +204,12 @@ fun StoreAppRoot(viewModel: MainViewModel) {
             collapseState.reset()
         }
 
-        val pagerState = rememberPagerState(
-            initialPage = MainTab.entries.indexOf(state.activeTab).coerceAtLeast(0),
-            pageCount = { MainTab.entries.size },
+        val targetPageIndex = MainTab.entries.indexOf(state.activeTab).coerceAtLeast(0)
+        val pageSlideOffset by animateFloatAsState(
+            targetValue = targetPageIndex.toFloat(),
+            animationSpec = spring(dampingRatio = 0.88f, stiffness = 520f),
+            label = "tabSlideFloat",
         )
-        LaunchedEffect(state.activeTab) {
-            val targetPage = MainTab.entries.indexOf(state.activeTab).coerceAtLeast(0)
-            if (pagerState.currentPage != targetPage) {
-                pagerState.animateScrollToPage(
-                    page = targetPage,
-                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 520f),
-                )
-            }
-        }
 
         val headerTitle = when (state.activeTab) {
             MainTab.COUNTER -> strings.storeName
@@ -325,13 +320,22 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                             )
                         },
                     ) { topInsetPadding ->
-                        HorizontalPager(
-                            state = pagerState,
-                            beyondViewportPageCount = 3,
-                            userScrollEnabled = false,
-                            modifier = Modifier.fillMaxSize(),
-                        ) { page ->
-                            when (MainTab.entries[page]) {
+                        val density = LocalDensity.current
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clipToBounds(),
+                        ) {
+                            val pageWidthPx = with(density) { maxWidth.toPx() }
+                            MainTab.entries.forEachIndexed { pageIdx, tabEntry ->
+                                val delta = pageIdx.toFloat() - pageSlideOffset
+                                if (abs(delta) < 1.02f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .graphicsLayer { translationX = delta * pageWidthPx },
+                                    ) {
+                                        when (tabEntry) {
                                 MainTab.COUNTER -> CounterScreen(
                                     topInsetPadding = topInsetPadding,
                                     bottomInsetPadding = bottomInsetClearance,
@@ -498,6 +502,9 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                         viewModel.syncNow()
                                     },
                                 )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -548,11 +555,15 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                         val itemWord = if (state.basketCount == 1) strings.itemSingular else strings.itemPlural
                         val cfg = state.prefs.glassConfig
                         val islandTextShadow = remember(colors.isDark) {
-                            TextShadow(
-                                color = Color.Black.copy(alpha = if (colors.isDark) 0.72f else 0.16f),
-                                offset = Offset(0f, 1.5f),
-                                blurRadius = 5f,
-                            )
+                            if (colors.isDark) {
+                                TextShadow(
+                                    color = Color.Black.copy(alpha = 0.72f),
+                                    offset = Offset(0f, 1.5f),
+                                    blurRadius = 5f,
+                                )
+                            } else {
+                                null
+                            }
                         }
                         val secondaryIslandText =
                             if (colors.isDark) Color.White.copy(alpha = 0.78f) else colors.ink.copy(alpha = 0.72f)
@@ -670,11 +681,15 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     val navInactiveTint =
                         if (colors.isDark) Color.White.copy(alpha = 0.78f) else colors.ink.copy(alpha = 0.72f)
                     val navTextShadow = remember(colors.isDark) {
-                        TextShadow(
-                            color = Color.Black.copy(alpha = if (colors.isDark) 0.72f else 0.16f),
-                            offset = Offset(0f, 1.5f),
-                            blurRadius = 5f,
-                        )
+                        if (colors.isDark) {
+                            TextShadow(
+                                color = Color.Black.copy(alpha = 0.72f),
+                                offset = Offset(0f, 1.5f),
+                                blurRadius = 5f,
+                            )
+                        } else {
+                            null
+                        }
                     }
 
                     LiquidBottomTabs(
@@ -1034,7 +1049,7 @@ private fun Modifier.liquidGlassCapsuleSurface(
 ): Modifier {
     val fillTint =
         if (isDark) Color(0xFF060608).copy(alpha = config.surfaceOpacity.coerceIn(0.01f, 0.90f))
-        else Color(0xFFFAFAFC).copy(alpha = config.surfaceOpacity.coerceIn(0.01f, 0.90f))
+        else Color(0xFFFFFFFF).copy(alpha = (config.surfaceOpacity + 0.14f).coerceIn(0.20f, 0.85f))
     return drawBackdrop(
         backdrop = backdrop,
         shape = { CircleShape },
@@ -1068,14 +1083,14 @@ private fun Modifier.liquidGlassCapsuleSurface(
                 blurRadius = 1.dp,
                 alpha = config.highlightOpacity.coerceIn(0f, 1f),
                 style = HighlightStyle.Default(
-                    color = Color.White.copy(alpha = if (isDark) 0.58f else 0.86f),
+                    color = if (isDark) Color.White.copy(alpha = 0.58f) else Color(0xFF090A0D).copy(alpha = 0.16f),
                 ),
             )
         },
         shadow = {
             Shadow(
                 radius = 20.dp,
-                color = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.14f),
+                color = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.12f),
             )
         },
         onDrawSurface = {
@@ -1090,9 +1105,9 @@ private fun Modifier.liquidGlassCapsuleSurface(
                         )
                     } else {
                         listOf(
-                            Color.White.copy(alpha = 0.22f),
-                            Color.White.copy(alpha = 0.14f),
-                            Color.Black.copy(alpha = 0.04f),
+                            Color.White.copy(alpha = 0.28f),
+                            Color(0xFFE8ECF5).copy(alpha = 0.14f),
+                            Color.Black.copy(alpha = 0.03f),
                         )
                     },
                 ),
