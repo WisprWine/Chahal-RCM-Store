@@ -420,24 +420,26 @@ private fun WelcomeStep(driftPhase: Float) {
                 }
             }
 
+            // Sculptural transparent glass "C" — zero circle or box backdrop in either theme
             Box(
-                modifier = Modifier
-                    .size(148.dp)
-                    .then(
-                        if (!colors.isDark) {
-                            Modifier
-                                .clip(CircleShape)
-                                .background(Color.Black)
-                        } else {
-                            Modifier
-                        },
-                    ),
+                modifier = Modifier.size(152.dp),
                 contentAlignment = Alignment.Center,
             ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val backGlow = if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.40f)
+                    drawCircle(
+                        brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                            0.0f to backGlow,
+                            1.0f to Color.Transparent,
+                            center = Offset(size.width / 2f, size.height / 2f),
+                            radius = size.minDimension * 0.50f,
+                        ),
+                    )
+                }
                 Image(
                     painter = painterResource(id = R.drawable.chahal_emblem),
                     contentDescription = strings.storeName,
-                    contentScale = ContentScale.Crop,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

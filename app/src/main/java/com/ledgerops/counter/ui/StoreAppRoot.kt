@@ -42,15 +42,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -162,10 +168,12 @@ fun StoreAppRoot(viewModel: MainViewModel) {
 
         var cameraTarget by remember { mutableStateOf<PhotoTarget?>(null) }
         var galleryTarget by remember { mutableStateOf<PhotoTarget?>(null) }
+        var suppressNextResumeSplash by remember { mutableStateOf(false) }
 
         val galleryPicker = rememberLauncherForActivityResult(
             ActivityResultContracts.PickVisualMedia(),
         ) { uri ->
+            suppressNextResumeSplash = false
             val target = galleryTarget ?: return@rememberLauncherForActivityResult
             galleryTarget = null
             if (uri == null) return@rememberLauncherForActivityResult
@@ -225,6 +233,35 @@ fun StoreAppRoot(viewModel: MainViewModel) {
             label = "tabSlideFloat",
         )
         var showStartupSplash by rememberSaveable { mutableStateOf(true) }
+        var splashIteration by remember { mutableIntStateOf(1) }
+        var wasAppInBackground by remember { mutableStateOf(false) }
+        val lifecycleOwner = LocalLifecycleOwner.current
+
+        DisposableEffect(lifecycleOwner) {
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_STOP -> {
+                        wasAppInBackground = true
+                    }
+                    Lifecycle.Event.ON_START -> {
+                        if (wasAppInBackground) {
+                            wasAppInBackground = false
+                            if (suppressNextResumeSplash) {
+                                suppressNextResumeSplash = false
+                            } else {
+                                splashIteration += 1
+                                showStartupSplash = true
+                            }
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            }
+        }
 
         val headerTitle = when (state.activeTab) {
             MainTab.COUNTER -> strings.storeName
@@ -1058,6 +1095,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                 onUpdate = viewModel::updateSnapToBuy,
                 onTakePhoto = { cameraTarget = PhotoTarget.TO_BUY },
                 onPickGallery = {
+                    suppressNextResumeSplash = true
                     galleryTarget = PhotoTarget.TO_BUY
                     galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 },
@@ -1073,6 +1111,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                 onUpdate = viewModel::updateSnapReturn,
                 onTakePhoto = { cameraTarget = PhotoTarget.RETURN },
                 onPickGallery = {
+                    suppressNextResumeSplash = true
                     galleryTarget = PhotoTarget.RETURN
                     galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 },
@@ -1089,6 +1128,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                 language = state.prefs.language,
                 onTakePhoto = { cameraTarget = PhotoTarget.ITEM },
                 onPickGallery = {
+                    suppressNextResumeSplash = true
                     galleryTarget = PhotoTarget.ITEM
                     galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 },
@@ -1151,6 +1191,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     val target = cameraTarget
                     cameraTarget = null
                     if (target != null) {
+                        suppressNextResumeSplash = true
                         galleryTarget = target
                         galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
@@ -1189,11 +1230,13 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                 )
             }
 
-            // Signature Startup Launch Reveal (dissolves smoothly into Onboarding or Counter)
-            StartupSplashOverlay(
-                visible = showStartupSplash,
-                onFinished = { showStartupSplash = false },
-            )
+            // Signature Startup Launch & Resume Reveal (dissolves smoothly into Onboarding or Counter)
+            key(splashIteration) {
+                StartupSplashOverlay(
+                    visible = showStartupSplash,
+                    onFinished = { showStartupSplash = false },
+                )
+            }
         }
     }
 }
