@@ -104,7 +104,7 @@ fun LiquidBottomTabs(
 ) {
     val resolvedContainerColor =
         if (isDark) Color(0xFF060608).copy(alpha = config.surfaceOpacity.coerceIn(0.01f, 0.90f))
-        else Color(0xFFDAD8D0).copy(alpha = (config.surfaceOpacity + 0.34f).coerceIn(0.44f, 0.78f))
+        else Color(0xFFF6F5F1).copy(alpha = config.surfaceOpacity.coerceIn(0.06f, 0.28f))
     val innerHeight = height - 8.dp
     val islandBackdrop = rememberLayerBackdrop()
     val tabsBackdrop = rememberLayerBackdrop()
@@ -277,8 +277,8 @@ fun LiquidBottomTabs(
                     effects = {
                         if (config.enabled) {
                             colorControls(
-                                brightness = if (isDark) -0.10f else -0.04f,
-                                contrast = if (isDark) 0.86f else 0.92f,
+                                brightness = if (isDark) -0.10f else 0f,
+                                contrast = if (isDark) 0.86f else 0.96f,
                                 saturation = config.vibrancy,
                             )
                             val clampedBlur = config.blurRadiusDp.coerceIn(0f, 6f)
@@ -304,14 +304,14 @@ fun LiquidBottomTabs(
                             blurRadius = 1.dp,
                             alpha = config.highlightOpacity.coerceIn(0f, 1f),
                             style = HighlightStyle.Default(
-                                color = if (isDark) Color.White.copy(alpha = 0.58f) else Color(0xFF141413).copy(alpha = 0.22f),
+                                color = Color.White.copy(alpha = if (isDark) 0.58f else 0.92f),
                             ),
                         )
                     },
                     shadow = {
                         Shadow(
                             radius = 20.dp,
-                            color = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.12f),
+                            color = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.10f),
                         )
                     },
                     layerBlock = {
@@ -332,9 +332,8 @@ fun LiquidBottomTabs(
                                     )
                                 } else {
                                     listOf(
-                                        Color(0xFFF6F5F1).copy(alpha = 0.34f),
-                                        Color(0xFFDAD8D0).copy(alpha = 0.18f),
-                                        Color(0xFF141413).copy(alpha = 0.05f),
+                                        Color.White.copy(alpha = 0.16f),
+                                        Color.Transparent,
                                     )
                                 },
                             ),
@@ -433,7 +432,7 @@ fun LiquidBottomTabs(
 
         val puckFillColor =
             if (isDark) Color.White.copy(alpha = config.puckOpacity.coerceIn(0.01f, 0.45f))
-            else Color(0xFFF6F5F1).copy(alpha = (config.puckOpacity + 0.58f).coerceIn(0.66f, 0.92f))
+            else Color.White.copy(alpha = config.puckOpacity.coerceIn(0.04f, 0.30f))
 
         // 4) Unified Puck Glass Lens over Combined(screen, island, active tabs):
         // refracts the frosted/tinted ISLAND ITSELF + crisp active icon with zero duplicates!
@@ -466,18 +465,21 @@ fun LiquidBottomTabs(
                         val progress = dampedDragAnimation.pressProgress
                         Highlight.Default.copy(
                             width = 0.85.dp,
-                            alpha = lerp(0.45f, 1.0f, progress) * config.highlightOpacity,
+                            alpha = lerp(0.50f, 1.0f, progress) * config.highlightOpacity,
                         )
                     },
                     shadow = {
                         val progress = dampedDragAnimation.pressProgress
-                        Shadow(radius = 12.dp, alpha = 0.25f + 0.45f * progress)
+                        Shadow(
+                            radius = 12.dp,
+                            alpha = if (isDark) 0.25f + 0.45f * progress else 0.08f + 0.14f * progress,
+                        )
                     },
                     innerShadow = {
                         val progress = dampedDragAnimation.pressProgress
                         InnerShadow(
                             radius = 6.dp * progress,
-                            alpha = progress * 0.45f,
+                            alpha = progress * if (isDark) 0.45f else 0.10f,
                         )
                     },
                     onDrawSurface = {

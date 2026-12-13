@@ -575,7 +575,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                             }
                         }
                         val secondaryIslandText =
-                            if (colors.isDark) Color.White.copy(alpha = 0.78f) else Color(0xFF4F4E4A)
+                            if (colors.isDark) Color.White.copy(alpha = 0.78f) else Color(0xFF2E2D2A)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -688,7 +688,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     )
                     val selectedIndex = MainTab.entries.indexOf(state.activeTab).coerceIn(0, navItems.lastIndex)
                     val navInactiveTint =
-                        if (colors.isDark) Color.White.copy(alpha = 0.78f) else Color(0xFF4F4E4A)
+                        if (colors.isDark) Color.White.copy(alpha = 0.78f) else Color(0xFF2E2D2A)
                     val navTextShadow = remember(colors.isDark) {
                         if (colors.isDark) {
                             TextShadow(
@@ -1058,15 +1058,15 @@ private fun Modifier.liquidGlassCapsuleSurface(
 ): Modifier {
     val fillTint =
         if (isDark) Color(0xFF060608).copy(alpha = config.surfaceOpacity.coerceIn(0.01f, 0.90f))
-        else Color(0xFFDAD8D0).copy(alpha = (config.surfaceOpacity + 0.34f).coerceIn(0.44f, 0.78f))
+        else Color(0xFFF6F5F1).copy(alpha = config.surfaceOpacity.coerceIn(0.06f, 0.28f))
     return drawBackdrop(
         backdrop = backdrop,
         shape = { CircleShape },
         effects = {
             if (config.enabled) {
                 colorControls(
-                    brightness = if (isDark) -0.10f else -0.04f,
-                    contrast = if (isDark) 0.86f else 0.92f,
+                    brightness = if (isDark) -0.10f else 0f,
+                    contrast = if (isDark) 0.86f else 0.96f,
                     saturation = config.vibrancy,
                 )
                 val clampedBlur = config.blurRadiusDp.coerceIn(0f, 6f)
@@ -1092,14 +1092,14 @@ private fun Modifier.liquidGlassCapsuleSurface(
                 blurRadius = 1.dp,
                 alpha = config.highlightOpacity.coerceIn(0f, 1f),
                 style = HighlightStyle.Default(
-                    color = if (isDark) Color.White.copy(alpha = 0.58f) else Color(0xFF141413).copy(alpha = 0.22f),
+                    color = Color.White.copy(alpha = if (isDark) 0.58f else 0.92f),
                 ),
             )
         },
         shadow = {
             Shadow(
                 radius = 20.dp,
-                color = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.12f),
+                color = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.10f),
             )
         },
         onDrawSurface = {
@@ -1114,9 +1114,8 @@ private fun Modifier.liquidGlassCapsuleSurface(
                         )
                     } else {
                         listOf(
-                            Color(0xFFF6F5F1).copy(alpha = 0.34f),
-                            Color(0xFFDAD8D0).copy(alpha = 0.18f),
-                            Color(0xFF141413).copy(alpha = 0.05f),
+                            Color.White.copy(alpha = 0.16f),
+                            Color.Transparent,
                         )
                     },
                 ),
