@@ -358,13 +358,13 @@ fun BillsScreen(
                                             )
                                         }
                                     }
-                                    if (sale.paymentMethod == PaymentMethod.CASH && sale.changeGiven > 0) {
+                                    if (sale.paymentMethod == PaymentMethod.CASH && sale.changeReturned > 0) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                         ) {
                                             AppText(text = "Change returned", style = AppTheme.typography.label, color = colors.price)
-                                            AppText(text = "₹${sale.changeGiven}", style = AppTheme.typography.label, color = colors.price)
+                                            AppText(text = "₹${sale.changeReturned}", style = AppTheme.typography.label, color = colors.price)
                                         }
                                     }
                                 }

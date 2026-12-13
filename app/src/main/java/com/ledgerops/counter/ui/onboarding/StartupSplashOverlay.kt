@@ -5,6 +5,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -27,11 +29,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import com.ledgerops.counter.R
 import com.ledgerops.counter.core.designsystem.AppText
 import com.ledgerops.counter.core.designsystem.AppTheme
+import com.ledgerops.counter.core.designsystem.appGlassSurface
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
@@ -178,54 +184,55 @@ fun StartupSplashOverlay(
                         }
                     }
 
-                    // Sculptural Liquid-Glass "C" Emblem: inner emerald refractive glow + crisp specular outer stroke
-                    val arcT = ((p - 0.14f) / 0.46f).coerceIn(0f, 1f)
+                    // Orbital specular refraction halo ring sweeping smoothly around the sculptural glass C icon
+                    val arcT = ((p - 0.14f) / 0.44f).coerceIn(0f, 1f)
                     val arcEase = 1f - (1f - arcT) * (1f - arcT)
                     if (arcEase > 0f) {
-                        val sweep = -268f * arcEase
-                        val topLeft = Offset(cx - arcR, cy - arcR)
-                        val arcSize = Size(arcR * 2f, arcR * 2f)
-
-                        // Soft emerald inner bevel glow
-                        drawArc(
-                            color = colors.price.copy(alpha = 0.42f * arcEase),
-                            startAngle = -46f,
-                            sweepAngle = sweep,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(width = 12.dp.toPx(), cap = StrokeCap.Round),
-                        )
-
-                        // Crisp glass "C" primary stroke
+                        val ringR = 66.dp.toPx()
                         drawArc(
                             brush = Brush.sweepGradient(
-                                0.0f to baseInk.copy(alpha = 0.95f),
-                                0.45f to colors.price,
-                                0.78f to baseInk.copy(alpha = 0.92f),
-                                1.0f to baseInk,
+                                0.0f to Color.Transparent,
+                                0.35f to colors.price.copy(alpha = 0.85f),
+                                0.72f to baseInk.copy(alpha = 0.75f),
+                                1.0f to Color.Transparent,
                                 center = Offset(cx, cy),
                             ),
-                            startAngle = -46f,
-                            sweepAngle = sweep,
+                            startAngle = -90f + p * 220f,
+                            sweepAngle = 260f * arcEase,
                             useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(width = 5.4.dp.toPx(), cap = StrokeCap.Round),
+                            topLeft = Offset(cx - ringR, cy - ringR),
+                            size = Size(ringR * 2f, ringR * 2f),
+                            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
                         )
-
-                        // Travelling optical sparkle bead at the tip of the drawing "C"
-                        if (arcEase < 0.98f) {
-                            val tipAngleRad = ((-46f + sweep) * PI / 180.0).toFloat()
-                            val tx = cx + cos(tipAngleRad) * arcR
-                            val ty = cy + sin(tipAngleRad) * arcR
-                            drawCircle(
-                                color = Color.White,
-                                radius = 4.2.dp.toPx(),
-                                center = Offset(tx, ty),
-                            )
-                        }
                     }
+                }
+
+                // Real sculptural glass "C" app emblem blooming smoothly into view
+                val logoT = ((p - 0.12f) / 0.40f).coerceIn(0f, 1f)
+                val logoEase = 1f - (1f - logoT) * (1f - logoT) * (1f - logoT)
+                Box(
+                    modifier = Modifier
+                        .size(116.dp)
+                        .graphicsLayer {
+                            alpha = logoEase
+                            val sc = lerp(0.76f, 1f, logoEase)
+                            scaleX = sc
+                            scaleY = sc
+                        }
+                        .appGlassSurface(
+                            shape = RoundedCornerShape(30.dp),
+                            elevated = true,
+                            fillColor = Color.Black,
+                            borderWidth = 0.85.dp,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.chahal_emblem),
+                        contentDescription = strings.storeName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
             }
 

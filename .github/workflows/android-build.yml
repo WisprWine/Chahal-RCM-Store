@@ -28,6 +28,9 @@ jobs:
           gradle-version: "9.6.0"
 
       - name: Run unit tests (devDebug)
+        env:
+          CHAHAL_SUPABASE_URL: ${{ secrets.CHAHAL_SUPABASE_URL }}
+          CHAHAL_SUPABASE_ANON_KEY: ${{ secrets.CHAHAL_SUPABASE_ANON_KEY }}
         run: gradle testDevDebugUnitTest
 
       - name: Prepare persistent signing keystore
@@ -50,6 +53,8 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          CHAHAL_SUPABASE_URL: ${{ secrets.CHAHAL_SUPABASE_URL }}
+          CHAHAL_SUPABASE_ANON_KEY: ${{ secrets.CHAHAL_SUPABASE_ANON_KEY }}
         run: |
           CI_CODE=$((100 + GITHUB_RUN_NUMBER))
           CI_NAME="1.0.${GITHUB_RUN_NUMBER}"
@@ -88,10 +93,10 @@ jobs:
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
-            TITLE="Counter ${TAG}"
+            TITLE="Chahal ${TAG}"
           else
             TAG="v${CI_VERSION_NAME}-b${GITHUB_RUN_NUMBER}"
-            TITLE="Counter ${CI_VERSION_NAME} (Code ${CI_VERSION_CODE} • ${GITHUB_SHA::7})"
+            TITLE="Chahal ${CI_VERSION_NAME} (Code ${CI_VERSION_CODE} • ${GITHUB_SHA::7})"
           fi
           cat > release-apks/notes.md <<EOF
           Signed release APKs from commit \`${GITHUB_SHA::7}\` (\`versionCode ${CI_VERSION_CODE}\`, \`testDevDebugUnitTest\` passed).

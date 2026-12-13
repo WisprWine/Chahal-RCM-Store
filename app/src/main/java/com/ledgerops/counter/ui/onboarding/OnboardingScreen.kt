@@ -21,6 +21,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -60,13 +61,16 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import com.ledgerops.counter.R
 import com.ledgerops.counter.core.auth.UserRole
 import com.ledgerops.counter.core.designsystem.AppBadge
 import com.ledgerops.counter.core.designsystem.AppIcon
@@ -187,7 +191,7 @@ fun OnboardingScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(modifier = Modifier.width(84.dp), contentAlignment = Alignment.CenterStart) {
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = step > 0,
                         enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.85f),
                         exit = fadeOut(tween(140)),
@@ -399,7 +403,7 @@ private fun OnboardingWelcomeStep(driftPhase: Float) {
                 // Floating live starlight motes orbiting gently
                 repeat(28) { idx ->
                     val a = (idx.toFloat() / 28f) * (2f * PI.toFloat()) + driftPhase * if (idx % 2 == 0) 0.35f else -0.25f
-                    val r = (54f + (idx % 5) * 14f).dp.toPx()
+                    val r = (66f + (idx % 5) * 11f).dp.toPx()
                     val x = cx + cos(a) * r
                     val y = cy + sin(a) * r
                     val pulse = 0.45f + 0.50f * (0.5f + 0.5f * sin(driftPhase * 2f + idx))
@@ -409,37 +413,25 @@ private fun OnboardingWelcomeStep(driftPhase: Float) {
                         center = Offset(x, y),
                     )
                 }
+            }
 
-                // Glowing glass C badge centerpiece
-                val arcR = 40.dp.toPx()
-                drawCircle(
-                    color = colors.surface,
-                    radius = 52.dp.toPx(),
-                    center = Offset(cx, cy),
-                )
-                drawCircle(
-                    color = baseInk.copy(alpha = 0.18f),
-                    radius = 52.dp.toPx(),
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 1.dp.toPx()),
-                )
-                drawArc(
-                    color = colors.price.copy(alpha = 0.35f),
-                    startAngle = -46f,
-                    sweepAngle = -268f,
-                    useCenter = false,
-                    topLeft = Offset(cx - arcR, cy - arcR),
-                    size = androidx.compose.ui.geometry.Size(arcR * 2f, arcR * 2f),
-                    style = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round),
-                )
-                drawArc(
-                    color = baseInk,
-                    startAngle = -46f,
-                    sweepAngle = -268f,
-                    useCenter = false,
-                    topLeft = Offset(cx - arcR, cy - arcR),
-                    size = androidx.compose.ui.geometry.Size(arcR * 2f, arcR * 2f),
-                    style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round),
+            // Sculptural glass "C" app emblem nestled inside pure obsidian glass ring
+            Box(
+                modifier = Modifier
+                    .size(112.dp)
+                    .appGlassSurface(
+                        shape = RoundedCornerShape(30.dp),
+                        elevated = true,
+                        fillColor = Color.Black,
+                        borderWidth = 0.85.dp,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.chahal_emblem),
+                    contentDescription = strings.storeName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }
