@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,8 +48,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -56,6 +61,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -81,6 +87,14 @@ import com.ledgerops.counter.core.designsystem.appGlassSurface
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.io.File
 import kotlin.math.roundToInt
+
+private val AbsorbHorizontalScroll = object : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+        Offset(x = available.x, y = 0f)
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+        Velocity(x = available.x, y = 0f)
+}
 
 @Composable
 fun CounterScreen(
@@ -233,6 +247,8 @@ fun CounterScreen(
                     LazyRow(
                         modifier = Modifier
                             .fullBleedHorizontal(22.dp)
+                            .systemGestureExclusion()
+                            .nestedScroll(AbsorbHorizontalScroll)
                             .horizontalEdgeFade(leftWidth = 10.dp, rightWidth = 32.dp),
                         contentPadding = PaddingValues(horizontal = 22.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -359,6 +375,7 @@ private fun UnderlinedShelfTabs(
         Box(
             modifier = Modifier
                 .fullBleedHorizontal(22.dp)
+                .nestedScroll(AbsorbHorizontalScroll)
                 .horizontalEdgeFade(leftWidth = 10.dp, rightWidth = 30.dp)
                 .horizontalScroll(scrollState)
                 .padding(horizontal = 22.dp),
