@@ -564,8 +564,15 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                 AppPressScaleBox(
                                     onClick = {
                                         feedback.undo()
-                                        flightController.clearImmediate()
-                                        viewModel.undoBasket()
+                                        val delta = viewModel.undoBasket()
+                                        if (delta != null && delta.deltaRs != 0 && delta.itemId != null) {
+                                            val anchorKey = flightController.findAnchorForItem(delta.itemId)
+                                            if (delta.deltaRs < 0) {
+                                                flightController.launchReverse(anchorKey, -delta.deltaRs)
+                                            } else {
+                                                flightController.launchForward(anchorKey, delta.deltaRs)
+                                            }
+                                        }
                                     },
                                     modifier = Modifier
                                         .size(62.dp)

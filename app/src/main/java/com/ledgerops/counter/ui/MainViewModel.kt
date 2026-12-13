@@ -339,11 +339,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun undoBasket() {
+    data class BasketUndoDelta(
+        val itemId: String?,
+        val deltaRs: Int,
+    )
+
+    fun undoBasket(): BasketUndoDelta? {
+        var result: BasketUndoDelta? = null
         transient.update { state ->
-            val prev = state.undoStack.lastOrNull() ?: return@update state
+            val prev = state.undoStack.lastOrNull() ?: run {
+                result = null
+                return@update state
+            }
+            val curByItem = state.basket.groupBy { it.itemId }
+                .mapValues { (_, lines) -> lines.sumOf { it.unitPrice * it.qty } }
+            val prevByItem = prev.groupBy { it.itemId }
+                .mapValues { (_, lines) -> lines.sumOf { it.unitPrice * it.qty } }
+            val allIds = curByItem.keys + prevByItem.keys
+            val changedItemId = allIds.maxByOrNull { id ->
+                kotlin.math.abs((prevByItem[id] ?: 0) - (curByItem[id] ?: 0))
+            }
+            val diffRs = prev.sumOf { it.unitPrice * it.qty } - state.basket.sumOf { it.unitPrice * it.qty }
+            result = BasketUndoDelta(itemId = changedItemId, deltaRs = diffRs)
             state.copy(basket = prev, undoStack = state.undoStack.dropLast(1))
         }
+        return result
     }
 
     fun openUnlistedSheet() {

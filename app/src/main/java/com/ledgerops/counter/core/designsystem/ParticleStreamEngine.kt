@@ -82,6 +82,7 @@ class ParticleFlightController {
     val hasActiveBursts: Boolean
         get() = activeBursts.isNotEmpty()
 
+    private var lastAnchorKey: String? = null
     private var dockSpringVelY = 0f
     private var dockSpringVelScale = 0f
     private var frameTick by mutableLongStateOf(0L)
@@ -127,8 +128,16 @@ class ParticleFlightController {
         else -> Offset(screen.x * 0.24f, screen.y - 260f)
     }
 
+    fun findAnchorForItem(itemId: String): String = when {
+        lastAnchorKey?.endsWith(itemId) == true && anchors.containsKey(lastAnchorKey) -> lastAnchorKey!!
+        anchors.containsKey("card_$itemId") -> "card_$itemId"
+        anchors.containsKey("fast_$itemId") -> "fast_$itemId"
+        else -> itemId
+    }
+
     fun launchForward(anchorKey: String, amountRs: Int) {
         if (amountRs <= 0) return
+        lastAnchorKey = anchorKey
         val screen = screenExtent
         val start = anchors[anchorKey] ?: Offset(screen.x * 0.5f, screen.y * 0.45f)
         val end = resolveNumberTarget(screen)
@@ -137,6 +146,7 @@ class ParticleFlightController {
 
     fun launchReverse(anchorKey: String, amountRs: Int) {
         if (amountRs <= 0) return
+        lastAnchorKey = anchorKey
         val screen = screenExtent
         val end = anchors[anchorKey] ?: Offset(screen.x * 0.5f, screen.y * 0.45f)
         val start = resolveNumberTarget(screen)
