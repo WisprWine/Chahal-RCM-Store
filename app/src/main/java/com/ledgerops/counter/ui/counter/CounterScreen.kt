@@ -3,6 +3,8 @@ package com.ledgerops.counter.ui.counter
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -11,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -42,8 +45,12 @@ import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -64,6 +72,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import coil3.compose.AsyncImage
 import com.ledgerops.counter.core.database.ItemWithVariants
 import com.ledgerops.counter.core.database.PricingType
@@ -85,6 +94,7 @@ import com.ledgerops.counter.core.designsystem.fullBleedHorizontal
 import com.ledgerops.counter.core.designsystem.horizontalEdgeFade
 import com.ledgerops.counter.core.designsystem.appGlassSurface
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -450,10 +460,25 @@ private fun FastSellerFadeCard(
         }
     }
     val shape = RoundedCornerShape(22.dp)
+    val scope = rememberCoroutineScope()
+    val sheenSweep = remember { Animatable(1.6f) }
+    val popProgress = remember { Animatable(1f) }
 
     AppPressScaleBox(
-        onClick = onTap,
-        scaleOnPress = 0.96f,
+        onClick = {
+            if (item.pricingType == PricingType.SINGLE) {
+                scope.launch {
+                    sheenSweep.snapTo(-0.35f)
+                    sheenSweep.animateTo(1.55f, tween(480, easing = FastOutSlowInEasing))
+                }
+                scope.launch {
+                    popProgress.snapTo(0f)
+                    popProgress.animateTo(1f, tween(620, easing = FastOutSlowInEasing))
+                }
+            }
+            onTap()
+        },
+        scaleOnPress = 0.95f,
         modifier = modifier
             .then(anchorModifier)
             .width(134.dp)
@@ -539,6 +564,41 @@ private fun FastSellerFadeCard(
                     maxLines = 1,
                 )
             }
+
+            // Diagonal optical sheen sweep + floating +₹ pop reward on tap
+            val s = sheenSweep.value
+            if (s in -0.34f..1.52f) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val bandW = size.width * 0.42f
+                    val x = lerp(-bandW, size.width + bandW, s)
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.28f), Color.Transparent),
+                            start = Offset(x - bandW, 0f),
+                            end = Offset(x + bandW, size.height),
+                        ),
+                    )
+                }
+            }
+            val pop = popProgress.value
+            if (pop < 0.99f) {
+                val popAlpha = if (pop < 0.22f) (pop / 0.22f) else 1f - ((pop - 0.22f) / 0.78f)
+                AppBadge(
+                    text = "+₹$displayPrice",
+                    color = colors.price,
+                    textColor = Color.White,
+                    glassBorder = false,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .graphicsLayer {
+                            alpha = popAlpha.coerceIn(0f, 1f)
+                            translationY = -36.dp.toPx() * pop
+                            val sc = lerp(0.84f, 1.06f, (pop * 2.4f).coerceAtMost(1f))
+                            scaleX = sc
+                            scaleY = sc
+                        },
+                )
+            }
         }
     }
 }
@@ -573,6 +633,10 @@ private fun TallBleedCounterCard(
     }
 
     val shape = RoundedCornerShape(24.dp)
+    val scope = rememberCoroutineScope()
+    val sheenSweep = remember { Animatable(1.6f) }
+    val popProgress = remember { Animatable(1f) }
+    var lastPopPositive by remember { mutableStateOf(true) }
     val glowBorder by animateFloatAsState(
         targetValue = if (qty > 0) 1f else 0f,
         label = "cardActive",
@@ -596,8 +660,21 @@ private fun TallBleedCounterCard(
             ),
     ) {
         AppPressScaleBox(
-            onClick = onTap,
-            scaleOnPress = 0.97f,
+            onClick = {
+                if (item.pricingType == PricingType.SINGLE) {
+                    lastPopPositive = true
+                    scope.launch {
+                        sheenSweep.snapTo(-0.35f)
+                        sheenSweep.animateTo(1.55f, tween(500, easing = FastOutSlowInEasing))
+                    }
+                    scope.launch {
+                        popProgress.snapTo(0f)
+                        popProgress.animateTo(1f, tween(660, easing = FastOutSlowInEasing))
+                    }
+                }
+                onTap()
+            },
+            scaleOnPress = 0.96f,
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -721,7 +798,14 @@ private fun TallBleedCounterCard(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 AppPressScaleBox(
-                                    onClick = onDecrement,
+                                    onClick = {
+                                        lastPopPositive = false
+                                        scope.launch {
+                                            popProgress.snapTo(0f)
+                                            popProgress.animateTo(1f, tween(580, easing = FastOutSlowInEasing))
+                                        }
+                                        onDecrement()
+                                    },
                                     modifier = Modifier
                                         .size(28.dp)
                                         .clip(CircleShape)
@@ -749,6 +833,49 @@ private fun TallBleedCounterCard(
                             }
                         }
                     }
+                }
+
+                // Diagonal glossy shimmer sweep on item add
+                val s = sheenSweep.value
+                if (s in -0.34f..1.52f) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val bandW = size.width * 0.40f
+                        val x = lerp(-bandW, size.width + bandW, s)
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    colors.price.copy(alpha = 0.20f),
+                                    Color.White.copy(alpha = 0.26f),
+                                    Color.Transparent,
+                                ),
+                                start = Offset(x - bandW, 0f),
+                                end = Offset(x + bandW, size.height),
+                            ),
+                        )
+                    }
+                }
+
+                // Floating kinetic +₹ / -₹ reward badge drifting smoothly on add/remove
+                val pop = popProgress.value
+                if (pop < 0.99f) {
+                    val popAlpha = if (pop < 0.20f) (pop / 0.20f) else 1f - ((pop - 0.20f) / 0.80f)
+                    val travelDp = if (lastPopPositive) -46.dp else 22.dp
+                    AppBadge(
+                        text = if (lastPopPositive) "+₹$minPrice" else "-₹$minPrice",
+                        color = if (lastPopPositive) colors.price else colors.danger,
+                        textColor = Color.White,
+                        glassBorder = false,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .graphicsLayer {
+                                alpha = popAlpha.coerceIn(0f, 1f)
+                                translationY = travelDp.toPx() * pop
+                                val sc = lerp(0.82f, 1.10f, (pop * 2.5f).coerceAtMost(1f))
+                                scaleX = sc
+                                scaleY = sc
+                            },
+                    )
                 }
             }
         }

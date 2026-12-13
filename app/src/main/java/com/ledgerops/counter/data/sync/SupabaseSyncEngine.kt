@@ -11,6 +11,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.ledgerops.counter.CounterApplication
+import com.ledgerops.counter.core.auth.SupabaseAuthClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.OutputStreamWriter
@@ -63,10 +64,27 @@ class SyncWorker(
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val app = applicationContext as? CounterApplication ?: return@withContext Result.success()
-        val prefs = app.preferences.state.value
+        var prefs = app.preferences.state.value
         if (prefs.supabaseUrl.isBlank() || prefs.supabaseAnonKey.isBlank()) {
             return@withContext Result.success()
         }
+
+        val nowSec = System.currentTimeMillis() / 1000L
+        if (!prefs.account.isOfflineLocal &&
+            prefs.account.refreshToken.isNotBlank() &&
+            prefs.account.expiresAtEpochSec in 1L..(nowSec + 120L)
+        ) {
+            val refreshed = SupabaseAuthClient.refreshSession(
+                supabaseUrl = prefs.supabaseUrl,
+                anonKey = prefs.supabaseAnonKey,
+                current = prefs.account,
+            )
+            if (refreshed != null) {
+                app.preferences.saveAccountSession(refreshed)
+                prefs = app.preferences.state.value
+            }
+        }
+        val bearerToken = prefs.account.accessToken.ifBlank { prefs.supabaseAnonKey }
 
         val outboxDao = app.database.syncOutboxDao()
         val batch = outboxDao.getBatch(50)
@@ -87,7 +105,7 @@ class SyncWorker(
                     readTimeout = 10_000
                     doOutput = true
                     setRequestProperty("apikey", prefs.supabaseAnonKey)
-                    setRequestProperty("Authorization", "Bearer ${prefs.supabaseAnonKey}")
+                    setRequestProperty("Authorization", "Bearer $bearerToken")
                     setRequestProperty("Content-Type", "application/json")
                     setRequestProperty("Prefer", "resolution=merge-duplicates")
                     setRequestProperty("X-Store-Code", prefs.storeCode)

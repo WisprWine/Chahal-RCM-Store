@@ -2,12 +2,21 @@ package com.ledgerops.counter.ui.owner
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +45,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -199,6 +211,22 @@ private fun OwnerVaultLockGate(
 ) {
     val colors = AppTheme.colors
     val strings = AppTheme.strings
+    val pinShake = remember { Animatable(0f) }
+    val pulse = rememberInfiniteTransition(label = "vaultPulse")
+    val glowAlpha by pulse.animateFloat(
+        initialValue = 0.14f,
+        targetValue = 0.34f,
+        animationSpec = infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Reverse),
+        label = "vaultGlow",
+    )
+
+    LaunchedEffect(pinWrongError) {
+        if (pinWrongError) {
+            listOf(-16f, 16f, -12f, 12f, -6f, 6f, 0f).forEach { target ->
+                pinShake.animateTo(target, tween(42))
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -210,16 +238,31 @@ private fun OwnerVaultLockGate(
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Box(
-            modifier = Modifier
-                .size(66.dp)
-                .appGlassSurface(shape = CircleShape),
+            modifier = Modifier.size(96.dp),
             contentAlignment = Alignment.Center,
         ) {
-            AppIcon(
-                imageVector = if (showPinPad) AppIcons.Lock else AppIcons.Fingerprint,
-                tint = colors.ink,
-                size = 28.dp,
-            )
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0.0f to colors.price.copy(alpha = glowAlpha),
+                        1.0f to Color.Transparent,
+                        center = Offset(size.width / 2f, size.height / 2f),
+                        radius = size.minDimension * 0.50f,
+                    ),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(66.dp)
+                    .appGlassSurface(shape = CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                AppIcon(
+                    imageVector = if (showPinPad) AppIcons.Lock else AppIcons.Fingerprint,
+                    tint = colors.ink,
+                    size = 28.dp,
+                )
+            }
         }
 
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -249,15 +292,27 @@ private fun OwnerVaultLockGate(
                 onClick = { onTogglePinPad(true) },
             )
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.graphicsLayer { translationX = pinShake.value },
+            ) {
                 repeat(4) { idx ->
                     val filled = idx < pinInput.length
+                    val dotScale by animateFloatAsState(
+                        targetValue = if (filled) 1.20f else 1f,
+                        animationSpec = spring(dampingRatio = 0.45f, stiffness = 500f),
+                        label = "pinDotScale",
+                    )
                     Box(
                         modifier = Modifier
                             .size(14.dp)
+                            .graphicsLayer {
+                                scaleX = dotScale
+                                scaleY = dotScale
+                            }
                             .clip(CircleShape)
-                            .background(if (filled) colors.primary else colors.surface)
-                            .border(0.75.dp, colors.cardBorder, CircleShape),
+                            .background(if (filled) colors.price else colors.surface)
+                            .border(0.75.dp, if (filled) colors.price else colors.cardBorder, CircleShape),
                     )
                 }
             }

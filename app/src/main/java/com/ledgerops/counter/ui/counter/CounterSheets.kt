@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -823,14 +824,16 @@ fun CheckoutSheet(
     }
 }
 
-private data class SealSpark(
+private data class FinaleParticle(
     val baseAngleRad: Float,
     val spinRad: Float,
     val startRadiusFactor: Float,
-    val outRadiusFactor: Float,
+    val burstDistanceFactor: Float,
     val radiusDp: Float,
-    val isAccent: Boolean,
+    val streakLengthDp: Float,
+    val colorBucket: Int, // 0 = white/ink, 1 = emerald, 2 = gold
     val isBurstLayer: Boolean,
+    val isStreak: Boolean,
 )
 
 @Composable
@@ -846,46 +849,58 @@ private fun SaleCompletionHero(
     val strings = AppTheme.strings
     val haptics = LocalHapticFeedback.current
     val timeline = remember { Animatable(0f) }
-    val sealSpring = remember { Animatable(0.76f) }
-    val receiptCardReveal = remember { Animatable(0f) }
+    val sealSpring = remember { Animatable(0.70f) }
+    val ticketUnfurl = remember { Animatable(0f) }
+    val sheenSweep = remember { Animatable(-0.4f) }
     val ctaReveal = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        timeline.animateTo(1f, tween(durationMillis = 980, easing = FastOutSlowInEasing))
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        timeline.animateTo(1f, tween(durationMillis = 1280, easing = FastOutSlowInEasing))
     }
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(340L)
+        kotlinx.coroutines.delay(320L)
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        sealSpring.animateTo(1.09f, spring(dampingRatio = 0.50f, stiffness = 480f))
-        sealSpring.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 360f))
+        sealSpring.animateTo(1.13f, spring(dampingRatio = 0.44f, stiffness = 500f))
+        sealSpring.animateTo(0.97f, spring(dampingRatio = 0.62f, stiffness = 420f))
+        sealSpring.animateTo(1f, spring(dampingRatio = 0.76f, stiffness = 360f))
     }
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(160L)
-        receiptCardReveal.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 340f))
+        kotlinx.coroutines.delay(240L)
+        ticketUnfurl.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 290f))
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(300L)
-        ctaReveal.animateTo(1f, spring(dampingRatio = 0.84f, stiffness = 340f))
+        kotlinx.coroutines.delay(520L)
+        sheenSweep.animateTo(1.5f, tween(durationMillis = 760, easing = FastOutSlowInEasing))
+    }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(380L)
+        ctaReveal.animateTo(1f, spring(dampingRatio = 0.80f, stiffness = 320f))
     }
 
     val rolledTotal by animateIntAsState(
         targetValue = total,
-        animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
         label = "receiptTotalCountUp",
     )
 
-    val sparks = remember {
-        List(72) { i ->
-            val burstLayer = i >= 36
-            val angle = (i.toFloat() / 36f) * (2f * PI.toFloat()) + (i % 5) * 0.13f
-            SealSpark(
+    val particles = remember {
+        List(148) { i ->
+            val burstLayer = i >= 52
+            val countInLayer = if (burstLayer) 96f else 52f
+            val localIdx = if (burstLayer) i - 52 else i
+            val angle = (localIdx.toFloat() / countInLayer) * (2f * PI.toFloat()) + (i % 7) * 0.09f
+            FinaleParticle(
                 baseAngleRad = angle,
-                spinRad = if (i % 2 == 0) 1.65f else -1.15f,
-                startRadiusFactor = 0.82f + (i % 6) * 0.045f,
-                outRadiusFactor = 0.56f + (i % 7) * 0.068f,
-                radiusDp = if (burstLayer) 0.9f + (i % 4) * 0.48f else 1.15f + (i % 4) * 0.42f,
-                isAccent = i % 3 == 0,
+                spinRad = if (i % 2 == 0) 1.85f else -1.30f,
+                startRadiusFactor = 0.84f + (i % 6) * 0.04f,
+                burstDistanceFactor = 0.42f + (i % 11) * 0.062f,
+                radiusDp = if (burstLayer) 0.95f + (i % 5) * 0.48f else 1.10f + (i % 4) * 0.38f,
+                streakLengthDp = 5.5f + (i % 5) * 2.4f,
+                colorBucket = i % 3,
                 isBurstLayer = burstLayer,
+                isStreak = burstLayer && (i % 4 == 0),
             )
         }
     }
@@ -900,132 +915,194 @@ private fun SaleCompletionHero(
         PaymentMethod.UPI -> strings.payUpi
         PaymentMethod.TAB -> customerName ?: strings.payTab
     }
+    val goldAccent = Color(0xFFFBBF24)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 6.dp),
+            .padding(top = 4.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        // Act 1 & 2: Full-width celebratory light ribbon, particle fountain & emerald seal medallion
         Box(
             modifier = Modifier
-                .size(164.dp)
-                .graphicsLayer {
-                    scaleX = sealSpring.value
-                    scaleY = sealSpring.value
-                },
+                .fillMaxWidth()
+                .height(196.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(modifier = Modifier.size(164.dp)) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(196.dp)
+                    .graphicsLayer {
+                        scaleX = sealSpring.value
+                        scaleY = sealSpring.value
+                    },
+            ) {
                 val p = timeline.value
                 val cx = size.width / 2f
                 val cy = size.height / 2f
-                val sealR = 40.dp.toPx()
+                val sealR = 42.dp.toPx()
+                val neutralSpark = if (colors.isDark) Color.White else Color(0xFF141413)
 
-                val sparkPrimary = if (colors.isDark) Color.White else Color(0xFFF59E0B)
-                // Ambient luminous emerald aura behind medallion
-                val auraAlpha = ((p - 0.18f) / 0.40f).coerceIn(0f, 1f) * 0.28f
-                if (auraAlpha > 0f) {
+                // Deep ambient radial halo pulsing behind the medallion
+                val auraIn = ((p - 0.10f) / 0.34f).coerceIn(0f, 1f)
+                val auraPulse = 1f + 0.08f * sin(p * PI.toFloat() * 2f)
+                if (auraIn > 0f) {
                     drawCircle(
                         brush = Brush.radialGradient(
-                            0.0f to colors.price.copy(alpha = auraAlpha),
-                            0.62f to colors.price.copy(alpha = auraAlpha * 0.35f),
+                            0.0f to colors.price.copy(alpha = 0.34f * auraIn),
+                            0.55f to colors.price.copy(alpha = 0.12f * auraIn),
                             1.0f to Color.Transparent,
                             center = Offset(cx, cy),
-                            radius = size.minDimension * 0.50f,
+                            radius = size.minDimension * 0.54f * auraPulse,
                         ),
-                        radius = size.minDimension * 0.50f,
+                        radius = size.minDimension * 0.54f * auraPulse,
                         center = Offset(cx, cy),
                     )
                 }
 
-                // Layer 1 (0.0 -> 0.54): Inward spiraling energy particles converging into the seal
-                if (p < 0.60f) {
-                    val swarmT = (p / 0.46f).coerceIn(0f, 1f)
-                    val fadeOutT = if (p > 0.38f) 1f - ((p - 0.38f) / 0.22f).coerceIn(0f, 1f) else 1f
-                    val enterFade = (p / 0.12f).coerceIn(0f, 1f)
-                    val outerMax = size.minDimension * 0.48f
-                    sparks.filter { !it.isBurstLayer }.forEach { s ->
-                        val eased = 1f - (1f - swarmT) * (1f - swarmT)
-                        val r = lerp(outerMax * s.startRadiusFactor, sealR * 0.85f, eased)
+                // Charge layer (0.0 -> 0.44): 52 dust motes spiraling swiftly into the seal core
+                if (p < 0.48f) {
+                    val swarmT = (p / 0.38f).coerceIn(0f, 1f)
+                    val eased = 1f - (1f - swarmT) * (1f - swarmT) * (1f - swarmT)
+                    val fade = if (p > 0.30f) 1f - ((p - 0.30f) / 0.18f).coerceIn(0f, 1f) else (p / 0.10f).coerceIn(0f, 1f)
+                    val maxOrbit = size.minDimension * 0.52f
+                    particles.filter { !it.isBurstLayer }.forEach { s ->
+                        val r = lerp(maxOrbit * s.startRadiusFactor, sealR * 0.80f, eased)
                         val theta = s.baseAngleRad + (1f - eased) * s.spinRad
-                        val px = cx + cos(theta) * r
-                        val py = cy + sin(theta) * r
-                        val dotAlpha = enterFade * fadeOutT * if (s.isAccent) 0.92f else 0.82f
+                        val c = when (s.colorBucket) {
+                            1 -> colors.price
+                            2 -> goldAccent
+                            else -> neutralSpark
+                        }
                         drawCircle(
-                            color = if (s.isAccent) colors.price.copy(alpha = dotAlpha) else sparkPrimary.copy(alpha = dotAlpha),
-                            radius = s.radiusDp.dp.toPx() * lerp(1.1f, 0.55f, eased),
-                            center = Offset(px, py),
+                            color = c.copy(alpha = fade * 0.88f),
+                            radius = s.radiusDp.dp.toPx() * lerp(1.15f, 0.5f, eased),
+                            center = Offset(cx + cos(theta) * r, cy + sin(theta) * r),
                         )
                     }
                 }
 
-                // Layer 2 (0.34 -> 1.0): Celebratory micro-sparkle burst blooming outward when seal locks in
-                if (p > 0.34f) {
-                    val burstT = ((p - 0.34f) / 0.66f).coerceIn(0f, 1f)
-                    val eased = 1f - (1f - burstT) * (1f - burstT) * (1f - burstT)
-                    val burstFade = if (burstT > 0.45f) 1f - ((burstT - 0.45f) / 0.55f).coerceIn(0f, 1f) else 1f
-                    val maxOrbit = size.minDimension * 0.49f
-                    sparks.filter { it.isBurstLayer }.forEach { s ->
-                        val r = lerp(sealR * 0.88f, maxOrbit * (0.48f + s.outRadiusFactor * 0.52f), eased)
-                        val theta = s.baseAngleRad + eased * 0.25f * if (s.spinRad > 0f) 1f else -1f
-                        val px = cx + cos(theta) * r
-                        val py = cy + sin(theta) * r + burstT * burstT * 6.dp.toPx()
-                        val dotAlpha = burstFade * if (s.isAccent) 0.90f else 0.85f
-                        drawCircle(
-                            color = if (s.isAccent) colors.price.copy(alpha = dotAlpha) else sparkPrimary.copy(alpha = dotAlpha),
-                            radius = s.radiusDp.dp.toPx() * lerp(1.15f, 0.35f, eased),
-                            center = Offset(px, py),
-                        )
+                // Celebration fountain layer (0.28 -> 1.0): 96 glowing embers + light streaks erupting radially
+                if (p > 0.28f) {
+                    val bt = ((p - 0.28f) / 0.72f).coerceIn(0f, 1f)
+                    val eased = 1f - (1f - bt) * (1f - bt) * (1f - bt)
+                    val fade = if (bt > 0.46f) 1f - ((bt - 0.46f) / 0.54f).coerceIn(0f, 1f) else (bt / 0.08f).coerceIn(0f, 1f)
+                    val maxSpanX = size.width * 0.48f
+                    val maxSpanY = size.height * 0.48f
+                    particles.filter { it.isBurstLayer }.forEach { s ->
+                        val distScale = lerp(0.24f, 0.44f + s.burstDistanceFactor * 0.62f, eased)
+                        val theta = s.baseAngleRad + eased * 0.22f * if (s.spinRad > 0f) 1f else -1f
+                        val gx = cx + cos(theta) * maxSpanX * distScale
+                        val gy = cy + sin(theta) * maxSpanY * distScale + bt * bt * 14.dp.toPx()
+                        val twinkle = 0.65f + 0.35f * sin(bt * 16f + s.baseAngleRad * 3f)
+                        val c = when (s.colorBucket) {
+                            1 -> colors.price
+                            2 -> goldAccent
+                            else -> neutralSpark
+                        }
+                        if (s.isStreak) {
+                            val len = s.streakLengthDp.dp.toPx() * (1f - bt * 0.55f)
+                            val tailX = gx - cos(theta) * len
+                            val tailY = gy - sin(theta) * len
+                            drawLine(
+                                color = c.copy(alpha = fade * twinkle * 0.92f),
+                                start = Offset(tailX, tailY),
+                                end = Offset(gx, gy),
+                                strokeWidth = 1.8.dp.toPx(),
+                                cap = StrokeCap.Round,
+                            )
+                        } else {
+                            drawCircle(
+                                color = c.copy(alpha = fade * twinkle * 0.90f),
+                                radius = s.radiusDp.dp.toPx() * lerp(1.20f, 0.32f, eased),
+                                center = Offset(gx, gy),
+                            )
+                        }
                     }
                 }
 
-                // Twin staggered concentric shockwave ripples
-                listOf(0.32f to 0.48f, 0.42f to 0.52f).forEach { (startP, spanP) ->
+                // Triple concentric shockwave ripples
+                listOf(
+                    Triple(0.26f, 0.42f, colors.price),
+                    Triple(0.34f, 0.48f, goldAccent),
+                    Triple(0.42f, 0.52f, neutralSpark),
+                ).forEach { (startP, spanP, ringCol) ->
                     if (p > startP) {
                         val rt = ((p - startP) / spanP).coerceIn(0f, 1f)
-                        val rRadius = lerp(sealR * 0.92f, size.minDimension * 0.49f, rt)
-                        val rAlpha = (1f - rt) * 0.46f
+                        val rr = lerp(sealR * 0.92f, size.minDimension * 0.54f, rt)
                         drawCircle(
-                            color = colors.price.copy(alpha = rAlpha),
-                            radius = rRadius,
+                            color = ringCol.copy(alpha = (1f - rt) * 0.48f),
+                            radius = rr,
                             center = Offset(cx, cy),
-                            style = Stroke(width = lerp(2.6.dp.toPx(), 0.5.dp.toPx(), rt)),
+                            style = Stroke(width = lerp(2.8.dp.toPx(), 0.4.dp.toPx(), rt)),
                         )
                     }
                 }
 
-                // Rich emerald center seal medallion + crisp bright ring sweep (high contrast in Light & Dark)
-                val discT = ((p - 0.28f) / 0.24f).coerceIn(0f, 1f)
+                // Dual counter-rotating orbital light ribbons framing the medallion
+                val orbitR = sealR + 8.dp.toPx()
+                val orbitAlpha = ((p - 0.24f) / 0.25f).coerceIn(0f, 1f) * (1f - ((p - 0.72f) / 0.28f).coerceIn(0f, 1f) * 0.55f)
+                if (orbitAlpha > 0.01f) {
+                    drawArc(
+                        color = colors.price.copy(alpha = orbitAlpha * 0.75f),
+                        startAngle = -90f + p * 260f,
+                        sweepAngle = 115f,
+                        useCenter = false,
+                        topLeft = Offset(cx - orbitR, cy - orbitR),
+                        size = Size(orbitR * 2f, orbitR * 2f),
+                        style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
+                    )
+                    drawArc(
+                        color = goldAccent.copy(alpha = orbitAlpha * 0.68f),
+                        startAngle = 90f - p * 220f,
+                        sweepAngle = 95f,
+                        useCenter = false,
+                        topLeft = Offset(cx - orbitR, cy - orbitR),
+                        size = Size(orbitR * 2f, orbitR * 2f),
+                        style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
+                    )
+                }
+
+                // Jewel emerald medallion disc + crisp optical ring sweep
+                val discT = ((p - 0.22f) / 0.24f).coerceIn(0f, 1f)
                 if (discT > 0f) {
+                    val curR = sealR * lerp(0.58f, 1f, discT)
                     drawCircle(
-                        color = colors.price.copy(alpha = discT * if (colors.isDark) 0.92f else 1f),
-                        radius = sealR * lerp(0.65f, 1f, discT),
+                        brush = Brush.radialGradient(
+                            0.0f to colors.price.copy(alpha = discT),
+                            0.78f to colors.price.copy(alpha = discT * 0.92f),
+                            1.0f to Color(0xFF047857).copy(alpha = discT),
+                            center = Offset(cx - curR * 0.22f, cy - curR * 0.24f),
+                            radius = curR * 1.25f,
+                        ),
+                        radius = curR,
                         center = Offset(cx, cy),
                     )
                 }
 
-                val ringT = ((p - 0.32f) / 0.34f).coerceIn(0f, 1f)
+                val ringT = ((p - 0.26f) / 0.30f).coerceIn(0f, 1f)
                 if (ringT > 0f) {
                     drawArc(
-                        color = colors.price,
+                        color = Color.White.copy(alpha = 0.82f),
                         startAngle = -90f,
                         sweepAngle = 360f * ringT,
                         useCenter = false,
                         topLeft = Offset(cx - sealR, cy - sealR),
                         size = Size(sealR * 2f, sealR * 2f),
-                        style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round),
+                        style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round),
                     )
                 }
 
-                // Smooth path-trimmed crisp pure-white checkmark
-                val checkT = ((p - 0.48f) / 0.34f).coerceIn(0f, 1f)
+                // Smooth bold path-trimmed pure-white checkmark
+                val checkT = ((p - 0.40f) / 0.28f).coerceIn(0f, 1f)
                 if (checkT > 0f) {
                     checkPath.reset()
-                    checkPath.moveTo(cx - 15.dp.toPx(), cy + 1.5.dp.toPx())
-                    checkPath.lineTo(cx - 4.dp.toPx(), cy + 12.5.dp.toPx())
-                    checkPath.lineTo(cx + 16.5.dp.toPx(), cy - 10.5.dp.toPx())
+                    checkPath.moveTo(cx - 16.dp.toPx(), cy + 2.dp.toPx())
+                    checkPath.lineTo(cx - 4.5.dp.toPx(), cy + 13.5.dp.toPx())
+                    checkPath.lineTo(cx + 17.5.dp.toPx(), cy - 11.dp.toPx())
                     pathMeasure.setPath(checkPath, false)
                     segmentPath.reset()
                     pathMeasure.getSegment(0f, pathMeasure.length * checkT, segmentPath, true)
@@ -1033,7 +1110,7 @@ private fun SaleCompletionHero(
                         path = segmentPath,
                         color = Color.White,
                         style = Stroke(
-                            width = 3.4.dp.toPx(),
+                            width = 3.8.dp.toPx(),
                             cap = StrokeCap.Round,
                             join = StrokeJoin.Round,
                         ),
@@ -1042,13 +1119,19 @@ private fun SaleCompletionHero(
             }
         }
 
+        // Act 3: Unfurling Thermal Counter Receipt Ticket with glossy sheen & perforated tear line
         Column(
-            modifier = Modifier.graphicsLayer {
-                alpha = receiptCardReveal.value
-                translationY = (1f - receiptCardReveal.value) * 14f
-            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    val u = ticketUnfurl.value
+                    alpha = u.coerceIn(0f, 1f)
+                    scaleX = lerp(0.93f, 1f, u)
+                    scaleY = lerp(0.84f, 1f, u)
+                    translationY = (1f - u) * -22f
+                },
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             AppBadge(
                 text = "PAID · $methodLabel".uppercase(),
@@ -1056,71 +1139,133 @@ private fun SaleCompletionHero(
                 textColor = colors.price,
                 glassBorder = colors.isDark,
             )
-            AppText(text = strings.saleRecorded, style = AppTheme.typography.title)
-        }
 
-        AppSettingsGroup(
-            modifier = Modifier.graphicsLayer {
-                alpha = receiptCardReveal.value
-                scaleX = lerp(0.95f, 1f, receiptCardReveal.value)
-                scaleY = lerp(0.95f, 1f, receiptCardReveal.value)
-                translationY = (1f - receiptCardReveal.value) * 18f
-            },
-        ) {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                    .appGlassSurface(shape = RoundedCornerShape(22.dp), elevated = true),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    AppText(text = strings.total, style = AppTheme.typography.bodyBold)
-                    AppText(
-                        text = "$itemCount ${if (itemCount == 1) strings.itemSingular else strings.itemPlural}",
-                        style = AppTheme.typography.label,
-                        color = colors.inkMuted,
-                    )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            AppText(text = strings.saleRecorded, style = AppTheme.typography.title.copy(fontSize = 19.sp))
+                            AppText(
+                                text = "$itemCount ${if (itemCount == 1) strings.itemSingular else strings.itemPlural} · Saved to Bills",
+                                style = AppTheme.typography.label,
+                                color = colors.inkMuted,
+                            )
+                        }
+                        AppText(
+                            text = "₹$rolledTotal",
+                            style = AppTheme.typography.kpiHero.copy(fontSize = 32.sp),
+                            color = colors.price,
+                        )
+                    }
+
+                    // Perforated receipt tear divider
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        drawLine(
+                            color = colors.surfaceHairline,
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width, 0f),
+                            strokeWidth = 1.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f),
+                        )
+                    }
+
+                    if (changeDue > 0) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(colors.priceSoft)
+                                .padding(horizontal = 20.dp, vertical = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                AppText(
+                                    text = strings.changeToReturn.uppercase(),
+                                    style = AppTheme.typography.label.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
+                                    color = colors.price,
+                                )
+                                AppText(
+                                    text = "Received ₹$cashReceived",
+                                    style = AppTheme.typography.label,
+                                    color = colors.inkMuted,
+                                )
+                            }
+                            AppText(
+                                text = "₹$changeDue",
+                                style = AppTheme.typography.kpiHero.copy(fontSize = 28.sp),
+                                color = colors.price,
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 13.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppText(
+                                text = strings.saleRecordedSub,
+                                style = AppTheme.typography.label,
+                                color = colors.inkMuted,
+                            )
+                            AppText(
+                                text = "✓ Synced",
+                                style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.price,
+                            )
+                        }
+                    }
                 }
-                AppText(
-                    text = "₹$rolledTotal",
-                    style = AppTheme.typography.kpiHero.copy(fontSize = 30.sp),
-                    color = colors.price,
-                )
-            }
-            if (changeDue > 0) {
-                AppSettingsDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(colors.priceSoft)
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AppText(
-                        text = strings.changeToReturn,
-                        style = AppTheme.typography.bodyBold,
-                        color = colors.price,
-                    )
-                    AppText(
-                        text = "₹$changeDue",
-                        style = AppTheme.typography.priceLarge.copy(fontSize = 24.sp),
-                        color = colors.price,
-                    )
+
+                // Diagonal glossy light sheen gliding smoothly across the unfurled receipt ticket
+                val s = sheenSweep.value
+                if (s in -0.35f..1.45f) {
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val bandW = size.width * 0.28f
+                        val startX = lerp(-bandW, size.width + bandW, s)
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = if (colors.isDark) 0.14f else 0.30f),
+                                    Color.Transparent,
+                                ),
+                                start = Offset(startX - bandW, 0f),
+                                end = Offset(startX + bandW, size.height),
+                            ),
+                        )
+                    }
                 }
             }
         }
 
+        // Act 4: Tactile Next Customer pill gliding up into thumb reach
         AppPrimaryButton(
             text = strings.nextCustomer,
             icon = AppIcons.ArrowRight,
             onClick = onDoneReset,
+            height = 56.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
-                    alpha = ctaReveal.value
-                    translationY = (1f - ctaReveal.value) * 20f
+                    alpha = ctaReveal.value.coerceIn(0f, 1f)
+                    translationY = (1f - ctaReveal.value) * 24f
                 },
         )
     }

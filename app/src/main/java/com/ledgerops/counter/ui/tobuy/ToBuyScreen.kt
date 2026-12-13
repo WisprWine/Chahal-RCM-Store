@@ -1,5 +1,10 @@
 package com.ledgerops.counter.ui.tobuy
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,16 +21,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import coil3.compose.AsyncImage
 import com.ledgerops.counter.core.database.ToBuyEntity
 import com.ledgerops.counter.core.designsystem.AppBadge
@@ -151,6 +166,13 @@ private fun ToBuyLedgerRow(
     onToggle: () -> Unit,
 ) {
     val colors = AppTheme.colors
+    val scope = rememberCoroutineScope()
+    val sparkBurst = remember { Animatable(1f) }
+    val strikeProgress by animateFloatAsState(
+        targetValue = if (entry.bought) 1f else 0f,
+        animationSpec = tween(320, easing = FastOutSlowInEasing),
+        label = "toBuyStrike",
+    )
     val timeText = remember(entry.createdAt) {
         DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(entry.createdAt))
     }
@@ -184,11 +206,22 @@ private fun ToBuyLedgerRow(
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             AppText(
                 text = entry.label.ifBlank { entry.tag },
-                style = AppTheme.typography.bodyBold.copy(
-                    textDecoration = if (entry.bought) TextDecoration.LineThrough else TextDecoration.None,
-                ),
+                style = AppTheme.typography.bodyBold,
                 color = if (entry.bought) colors.inkMuted else colors.ink,
                 maxLines = 2,
+                modifier = Modifier.drawWithContent {
+                    drawContent()
+                    if (strikeProgress > 0.01f) {
+                        val y = size.height * 0.52f
+                        drawLine(
+                            color = colors.price.copy(alpha = 0.85f),
+                            start = Offset(0f, y),
+                            end = Offset(size.width * strikeProgress, y),
+                            strokeWidth = 1.8.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                },
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -208,13 +241,41 @@ private fun ToBuyLedgerRow(
             }
         }
 
-        AppTonalPill(
-            text = actionText,
-            icon = if (entry.bought) AppIcons.Check else null,
-            onClick = onToggle,
-            containerColor = if (entry.bought) colors.priceSoft else colors.primary,
-            contentColor = if (entry.bought) colors.price else colors.primaryInk,
-        )
+        Box(contentAlignment = Alignment.Center) {
+            val sp = sparkBurst.value
+            if (sp < 0.99f) {
+                Canvas(modifier = Modifier.size(72.dp)) {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val eased = 1f - (1f - sp) * (1f - sp)
+                    val fade = 1f - sp
+                    repeat(20) { i ->
+                        val a = (i.toFloat() / 20f) * (2f * PI.toFloat())
+                        val r = lerp(12.dp.toPx(), 34.dp.toPx(), eased)
+                        drawCircle(
+                            color = if (i % 2 == 0) colors.price.copy(alpha = fade) else Color.White.copy(alpha = fade * 0.9f),
+                            radius = (1.6f * (1f - sp * 0.5f)).dp.toPx(),
+                            center = Offset(cx + cos(a) * r, cy + sin(a) * r),
+                        )
+                    }
+                }
+            }
+            AppTonalPill(
+                text = actionText,
+                icon = if (entry.bought) AppIcons.Check else null,
+                onClick = {
+                    if (!entry.bought) {
+                        scope.launch {
+                            sparkBurst.snapTo(0f)
+                            sparkBurst.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+                        }
+                    }
+                    onToggle()
+                },
+                containerColor = if (entry.bought) colors.priceSoft else colors.primary,
+                contentColor = if (entry.bought) colors.price else colors.primaryInk,
+            )
+        }
     }
 }
 

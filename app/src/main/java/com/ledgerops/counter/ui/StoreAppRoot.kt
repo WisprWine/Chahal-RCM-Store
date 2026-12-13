@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import com.ledgerops.counter.core.auth.UserRole
 import com.ledgerops.counter.core.backdrop.Backdrop
 import com.ledgerops.counter.core.backdrop.backdrops.layerBackdrop
 import com.ledgerops.counter.core.backdrop.backdrops.rememberLayerBackdrop
@@ -88,8 +90,11 @@ import com.ledgerops.counter.core.designsystem.AppSettingsDivider
 import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
 import com.ledgerops.counter.core.designsystem.OneUiCollapsingScaffold
 import com.ledgerops.counter.core.designsystem.ParticleStreamOverlay
+import com.ledgerops.counter.core.designsystem.AppBadge
 import com.ledgerops.counter.core.designsystem.AppIcon
+import com.ledgerops.counter.core.designsystem.AppBadge
 import com.ledgerops.counter.core.designsystem.AppIconCircleButton
+import com.ledgerops.counter.core.designsystem.AppBadge
 import com.ledgerops.counter.core.designsystem.AppIcons
 import com.ledgerops.counter.core.designsystem.AppPressScaleBox
 import com.ledgerops.counter.core.designsystem.AppPrimaryButton
@@ -117,6 +122,8 @@ import com.ledgerops.counter.ui.owner.AddLedgerPartySheet
 import com.ledgerops.counter.ui.owner.LedgerAdjustSheet
 import com.ledgerops.counter.ui.owner.OwnerVaultScreen
 import com.ledgerops.counter.ui.owner.SnapReturnSheet
+import com.ledgerops.counter.ui.onboarding.OnboardingScreen
+import com.ledgerops.counter.ui.onboarding.StartupSplashOverlay
 import com.ledgerops.counter.ui.settings.GlassSettingsScreen
 import com.ledgerops.counter.ui.tobuy.SnapToBuySheet
 import com.ledgerops.counter.ui.tobuy.ToBuyScreen
@@ -208,12 +215,14 @@ fun StoreAppRoot(viewModel: MainViewModel) {
         val activeCollapseState = collapseStates.getValue(state.activeTab)
         val activeTabScrolled = tabScrolledMap[state.activeTab] == true
 
-        val targetPageIndex = MainTab.entries.indexOf(state.activeTab).coerceAtLeast(0)
+        val visibleTabs = state.visibleTabs
+        val targetPageIndex = visibleTabs.indexOf(state.activeTab).coerceAtLeast(0)
         val pageSlideOffset by animateFloatAsState(
             targetValue = targetPageIndex.toFloat(),
             animationSpec = spring(dampingRatio = 0.88f, stiffness = 520f),
             label = "tabSlideFloat",
         )
+        var showStartupSplash by rememberSaveable { mutableStateOf(true) }
 
         val headerTitle = when (state.activeTab) {
             MainTab.COUNTER -> strings.storeName
@@ -332,7 +341,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                 .clipToBounds(),
                         ) {
                             val pageWidthPx = with(density) { maxWidth.toPx() }
-                            MainTab.entries.forEachIndexed { pageIdx, tabEntry ->
+                            visibleTabs.forEachIndexed { pageIdx, tabEntry ->
                                 val delta = pageIdx.toFloat() - pageSlideOffset
                                 if (abs(delta) < 1.02f) {
                                     Box(
@@ -679,14 +688,16 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                         }
                     }
 
-                    // Liquid Glass Floating Capsule Navigation Bar
-                    val navItems = listOf(
+                    // Role-aware Liquid Glass Floating Capsule Navigation Bar
+                    // Non-admin (STAFF) accounts NEVER see the Owner tab!
+                    val allNavItems = listOf(
                         Triple(MainTab.COUNTER, strings.navCounter, AppIcons.CounterGrid),
                         Triple(MainTab.TO_BUY, strings.navToBuy, AppIcons.Camera),
                         Triple(MainTab.BILLS, strings.navBills, AppIcons.Receipt),
                         Triple(MainTab.OWNER, strings.navOwner, AppIcons.Lock),
                     )
-                    val selectedIndex = MainTab.entries.indexOf(state.activeTab).coerceIn(0, navItems.lastIndex)
+                    val navItems = allNavItems.filter { it.first in visibleTabs }
+                    val selectedIndex = visibleTabs.indexOf(state.activeTab).coerceIn(0, (navItems.lastIndex).coerceAtLeast(0))
                     val navInactiveTint =
                         if (colors.isDark) Color.White.copy(alpha = 0.78f) else Color(0xFF2E2D2A)
                     val navTextShadow = remember(colors.isDark) {
@@ -704,7 +715,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     LiquidBottomTabs(
                         selectedTabIndex = { selectedIndex },
                         onTabSelected = { idx ->
-                            val picked = MainTab.entries.getOrNull(idx) ?: return@LiquidBottomTabs
+                            val picked = visibleTabs.getOrNull(idx) ?: return@LiquidBottomTabs
                             if (picked != state.activeTab) {
                                 feedback.tap()
                                 viewModel.selectTab(picked)
@@ -799,6 +810,46 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                 style = AppTheme.typography.label.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
                                 color = colors.inkMuted,
                             )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                                    AppText(
+                                        text = state.prefs.account.displayName.ifBlank {
+                                            if (state.isAdmin) "Store Admin" else "Counter Staff"
+                                        },
+                                        style = AppTheme.typography.bodyBold,
+                                        maxLines = 1,
+                                    )
+                                    AppText(
+                                        text = state.prefs.account.email.ifBlank { state.prefs.storeCode },
+                                        style = AppTheme.typography.label,
+                                        color = colors.inkMuted,
+                                        maxLines = 1,
+                                    )
+                                }
+                                AppBadge(
+                                    text = if (state.isAdmin) "ADMIN" else "STAFF",
+                                    color = if (state.isAdmin) colors.priceSoft else colors.surface,
+                                    textColor = if (state.isAdmin) colors.price else colors.inkMuted,
+                                )
+                            }
+                            if (state.prefs.account.isOfflineLocal) {
+                                GlidingSegmentedTabs(
+                                    items = listOf(
+                                        UserRole.ADMIN to "Admin",
+                                        UserRole.STAFF to "Staff",
+                                    ),
+                                    selected = state.prefs.account.role,
+                                    onSelect = { role ->
+                                        feedback.tap()
+                                        viewModel.switchLocalRole(role)
+                                    },
+                                )
+                            }
+                            AppSettingsDivider(horizontalInset = 0.dp)
                             GlidingSegmentedTabs(
                                 items = listOf(
                                     ThemePreference.SYSTEM to strings.themeSystem,
@@ -845,30 +896,68 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                     AppIcon(imageVector = AppIcons.Plus, tint = colors.inkMuted, size = 16.dp)
                                 }
                             }
+                            AppPressScaleBox(
+                                onClick = {
+                                    feedback.tap()
+                                    viewModel.openOnboarding()
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    AppText(
+                                        text = if (state.prefs.account.isOfflineLocal) "Account & Welcome" else "Switch Account",
+                                        style = AppTheme.typography.bodyBold,
+                                    )
+                                    AppIcon(imageVector = AppIcons.ArrowRight, tint = colors.inkMuted, size = 15.dp)
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Toast Notification Pill
+            // Dynamic-Island style floating glass toast pill
             AnimatedVisibility(
                 visible = state.toastMessage != null,
-                enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it },
-                exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { -it },
+                enter = fadeIn(tween(180)) +
+                    scaleIn(initialScale = 0.86f, animationSpec = spring(0.72f, 420f)) +
+                    slideInVertically(spring(0.76f, 400f)) { -it },
+                exit = fadeOut(tween(160)) +
+                    scaleOut(targetScale = 0.90f, animationSpec = tween(150)) +
+                    slideOutVertically(tween(160)) { -it },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
                     .padding(top = 12.dp),
             ) {
-                Box(
+                Row(
                     modifier = Modifier
-                        .appGlassSurface(shape = CircleShape, fillColor = colors.primary)
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                        .appGlassSurface(
+                            shape = CircleShape,
+                            elevated = true,
+                            fillColor = if (colors.isDark) Color.Black else colors.surface,
+                            borderWidth = 0.85.dp,
+                        )
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(colors.price),
+                    )
                     AppText(
                         text = state.toastMessage.orEmpty(),
                         style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.primaryInk,
+                        color = colors.ink,
                     )
                 }
             }
@@ -1046,6 +1135,43 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     }
                 },
                 onDismiss = { cameraTarget = null },
+            )
+
+            // Full-Screen Animated Onboarding Flow (shows on first run or when switching accounts)
+            AnimatedVisibility(
+                visible = !state.prefs.onboardingCompleted,
+                enter = fadeIn(tween(260)) + scaleIn(initialScale = 0.97f, animationSpec = spring(0.84f, 340f)),
+                exit = fadeOut(tween(300)) + scaleOut(targetScale = 1.04f, animationSpec = tween(300)),
+            ) {
+                OnboardingScreen(
+                    language = state.prefs.language,
+                    initialStoreCode = state.prefs.storeCode,
+                    initialSupabaseUrl = state.prefs.supabaseUrl,
+                    initialSupabaseKey = state.prefs.supabaseAnonKey,
+                    authBusy = state.authBusy,
+                    authError = state.authError,
+                    authNotice = state.authNotice,
+                    onSetLanguage = viewModel::setLanguage,
+                    onClearAuthFeedback = viewModel::clearAuthFeedback,
+                    onContinueOffline = { role, name, code, preload ->
+                        feedback.confirm()
+                        viewModel.continueOfflineOnboarding(role, name, code, preload)
+                    },
+                    onSignInSupabase = { email, pwd, url, key, code ->
+                        feedback.tap()
+                        viewModel.signInWithSupabase(email, pwd, url, key, code)
+                    },
+                    onSignUpSupabase = { email, pwd, name, code, url, key ->
+                        feedback.tap()
+                        viewModel.signUpWithSupabase(email, pwd, name, code, url, key)
+                    },
+                )
+            }
+
+            // Signature Startup Launch Reveal (dissolves smoothly into Onboarding or Counter)
+            StartupSplashOverlay(
+                visible = showStartupSplash,
+                onFinished = { showStartupSplash = false },
             )
         }
     }

@@ -2,6 +2,9 @@ package com.ledgerops.counter.core.prefs
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.ledgerops.counter.BuildConfig
+import com.ledgerops.counter.core.auth.AccountSession
+import com.ledgerops.counter.core.auth.UserRole
 import com.ledgerops.counter.core.backdrop.catalog.components.GlassNavConfig
 import com.ledgerops.counter.core.designsystem.AppLanguage
 import com.ledgerops.counter.core.designsystem.ThemePreference
@@ -21,6 +24,8 @@ data class StorePrefsSnapshot(
     val supabaseAnonKey: String,
     val lastSyncEpochMillis: Long,
     val glassConfig: GlassNavConfig = GlassNavConfig(),
+    val onboardingCompleted: Boolean = false,
+    val account: AccountSession = AccountSession(),
 )
 
 class StorePreferences(context: Context) {
@@ -49,9 +54,9 @@ class StorePreferences(context: Context) {
             AppLanguage.valueOf(prefs.getString(KEY_LANG, AppLanguage.EN.name)!!)
         }.getOrDefault(AppLanguage.EN),
         soundEnabled = prefs.getBoolean(KEY_SOUND, true),
-        storeCode = prefs.getString(KEY_STORE_CODE, "STORE-01") ?: "STORE-01",
-        supabaseUrl = prefs.getString(KEY_SUPA_URL, "") ?: "",
-        supabaseAnonKey = prefs.getString(KEY_SUPA_KEY, "") ?: "",
+        storeCode = prefs.getString(KEY_STORE_CODE, "CHAHAL-01") ?: "CHAHAL-01",
+        supabaseUrl = prefs.getString(KEY_SUPA_URL, null)?.takeIf { it.isNotBlank() } ?: BuildConfig.DEFAULT_SUPABASE_URL,
+        supabaseAnonKey = prefs.getString(KEY_SUPA_KEY, null)?.takeIf { it.isNotBlank() } ?: BuildConfig.DEFAULT_SUPABASE_ANON_KEY,
         lastSyncEpochMillis = prefs.getLong(KEY_LAST_SYNC, 0L),
         glassConfig = GlassNavConfig(
             enabled = prefs.getBoolean(KEY_GLASS_ENABLED, true),
@@ -65,6 +70,21 @@ class StorePreferences(context: Context) {
             pressScale = prefs.getFloat(KEY_GLASS_PRESS_SCALE, 1.30f),
             depthEffect = prefs.getBoolean(KEY_GLASS_DEPTH, true),
             chromaticAberration = prefs.getBoolean(KEY_GLASS_CA, false),
+        ),
+        onboardingCompleted = prefs.getBoolean(KEY_ONBOARDING_DONE, false),
+        account = AccountSession(
+            userId = prefs.getString(KEY_ACC_USER_ID, "") ?: "",
+            email = prefs.getString(KEY_ACC_EMAIL, "") ?: "",
+            displayName = prefs.getString(KEY_ACC_NAME, "") ?: "",
+            role = runCatching {
+                UserRole.valueOf(prefs.getString(KEY_ACC_ROLE, UserRole.ADMIN.name)!!)
+            }.getOrDefault(UserRole.ADMIN),
+            storeCode = prefs.getString(KEY_STORE_CODE, "CHAHAL-01") ?: "CHAHAL-01",
+            accessToken = prefs.getString(KEY_ACC_ACCESS, "") ?: "",
+            refreshToken = prefs.getString(KEY_ACC_REFRESH, "") ?: "",
+            expiresAtEpochSec = prefs.getLong(KEY_ACC_EXPIRES, 0L),
+            isSignedIn = prefs.getBoolean(KEY_ACC_SIGNED_IN, false),
+            isOfflineLocal = prefs.getBoolean(KEY_ACC_LOCAL, true),
         ),
     )
 
@@ -118,6 +138,55 @@ class StorePreferences(context: Context) {
         _state.value = readSnapshot()
     }
 
+    fun setOnboardingCompleted(completed: Boolean) {
+        prefs.edit().putBoolean(KEY_ONBOARDING_DONE, completed).apply()
+        _state.value = readSnapshot()
+    }
+
+    fun saveAccountSession(session: AccountSession) {
+        prefs.edit()
+            .putString(KEY_ACC_USER_ID, session.userId)
+            .putString(KEY_ACC_EMAIL, session.email)
+            .putString(KEY_ACC_NAME, session.displayName)
+            .putString(KEY_ACC_ROLE, session.role.name)
+            .putString(KEY_STORE_CODE, session.storeCode.trim().uppercase().ifBlank { "CHAHAL-01" })
+            .putString(KEY_ACC_ACCESS, session.accessToken)
+            .putString(KEY_ACC_REFRESH, session.refreshToken)
+            .putLong(KEY_ACC_EXPIRES, session.expiresAtEpochSec)
+            .putBoolean(KEY_ACC_SIGNED_IN, session.isSignedIn)
+            .putBoolean(KEY_ACC_LOCAL, session.isOfflineLocal)
+            .apply()
+        _state.value = readSnapshot()
+    }
+
+    fun switchLocalRole(role: UserRole, displayName: String? = null) {
+        val current = _state.value.account
+        saveAccountSession(
+            current.copy(
+                role = role,
+                displayName = displayName?.takeIf { it.isNotBlank() }
+                    ?: if (role == UserRole.ADMIN) "Store Admin" else "Counter Staff",
+                isSignedIn = true,
+                isOfflineLocal = current.accessToken.isBlank(),
+            ),
+        )
+    }
+
+    fun signOut() {
+        prefs.edit()
+            .remove(KEY_ACC_USER_ID)
+            .remove(KEY_ACC_EMAIL)
+            .remove(KEY_ACC_NAME)
+            .remove(KEY_ACC_ACCESS)
+            .remove(KEY_ACC_REFRESH)
+            .remove(KEY_ACC_EXPIRES)
+            .putBoolean(KEY_ACC_SIGNED_IN, false)
+            .putBoolean(KEY_ACC_LOCAL, true)
+            .putString(KEY_ACC_ROLE, UserRole.STAFF.name)
+            .apply()
+        _state.value = readSnapshot()
+    }
+
     fun setOwnerPin(pin: String) {
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val saltB64 = Base64.getEncoder().encodeToString(salt)
@@ -164,5 +233,15 @@ class StorePreferences(context: Context) {
         const val KEY_GLASS_DEPTH = "glass_depth"
         const val KEY_GLASS_CA = "glass_ca"
         const val KEY_GLASS_PRESET_VER = "glass_preset_ver"
+        const val KEY_ONBOARDING_DONE = "onboarding_done"
+        const val KEY_ACC_USER_ID = "acc_user_id"
+        const val KEY_ACC_EMAIL = "acc_email"
+        const val KEY_ACC_NAME = "acc_name"
+        const val KEY_ACC_ROLE = "acc_role"
+        const val KEY_ACC_ACCESS = "acc_access"
+        const val KEY_ACC_REFRESH = "acc_refresh"
+        const val KEY_ACC_EXPIRES = "acc_expires"
+        const val KEY_ACC_SIGNED_IN = "acc_signed_in"
+        const val KEY_ACC_LOCAL = "acc_local"
     }
 }

@@ -15,6 +15,12 @@ android {
 
     val ciVersionCode = providers.gradleProperty("ciVersionCode").orNull?.toIntOrNull()
     val ciVersionName = providers.gradleProperty("ciVersionName").orNull
+    val defaultSupabaseUrl = providers.gradleProperty("supabaseUrl").orNull
+        ?: System.getenv("CHAHAL_SUPABASE_URL")
+        ?: ""
+    val defaultSupabaseAnonKey = providers.gradleProperty("supabaseAnonKey").orNull
+        ?: System.getenv("CHAHAL_SUPABASE_ANON_KEY")
+        ?: ""
 
     defaultConfig {
         applicationId = "com.ledgerops.counter"
@@ -22,6 +28,9 @@ android {
         targetSdk = 36
         versionCode = ciVersionCode ?: 100
         versionName = ciVersionName ?: "1.0.0"
+
+        buildConfigField("String", "DEFAULT_SUPABASE_URL", "\"$defaultSupabaseUrl\"")
+        buildConfigField("String", "DEFAULT_SUPABASE_ANON_KEY", "\"$defaultSupabaseAnonKey\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -54,12 +63,12 @@ android {
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
             buildConfigField("boolean", "IS_DEV", "true")
-            resValue("string", "app_name", "Counter Dev")
+            resValue("string", "app_name", "Chahal Dev")
         }
         create("prod") {
             dimension = "env"
             buildConfigField("boolean", "IS_DEV", "false")
-            resValue("string", "app_name", "Counter")
+            resValue("string", "app_name", "Chahal")
         }
     }
 

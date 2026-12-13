@@ -139,10 +139,12 @@ fun LiquidBottomTabs(
 
     var currentIndex by remember { mutableIntStateOf(selectedTabIndex().coerceIn(0, (tabsCount - 1).coerceAtLeast(0))) }
     val dampedDragAnimation = remember(animationScope, tabsCount) {
+        val maxIdx = (tabsCount - 1).coerceAtLeast(0)
+        val safeInit = selectedTabIndex().coerceIn(0, maxIdx).toFloat()
         DampedDragAnimation(
             animationScope = animationScope,
-            initialValue = currentIndex.toFloat(),
-            valueRange = 0f..(tabsCount - 1).coerceAtLeast(0).toFloat(),
+            initialValue = safeInit,
+            valueRange = 0f..maxIdx.toFloat(),
             visibilityThreshold = 0.001f,
             initialScale = 1f,
             pressedScaleProvider = { configState.pressScale },

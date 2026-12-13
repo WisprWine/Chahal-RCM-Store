@@ -5,6 +5,10 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ledgerops.counter.CounterApplication
+import com.ledgerops.counter.core.auth.AccountSession
+import com.ledgerops.counter.core.auth.AuthOutcome
+import com.ledgerops.counter.core.auth.SupabaseAuthClient
+import com.ledgerops.counter.core.auth.UserRole
 import com.ledgerops.counter.core.backdrop.catalog.components.GlassNavConfig
 import com.ledgerops.counter.core.database.CreditorEntity
 import com.ledgerops.counter.core.database.CustomerEntity
@@ -96,9 +100,15 @@ data class StoreUiState(
     val creditors: List<CreditorEntity> = emptyList(),
     val customers: List<CustomerEntity> = emptyList(),
     val pendingSyncCount: Int = 0,
+    val authBusy: Boolean = false,
+    val authError: String? = null,
+    val authNotice: String? = null,
 ) {
     val basketTotal: Int get() = basket.sumOf { it.unitPrice * it.qty }
     val basketCount: Int get() = basket.sumOf { it.qty }
+    val isAdmin: Boolean get() = prefs.account.isAdmin
+    val visibleTabs: List<MainTab>
+        get() = if (isAdmin) MainTab.entries else listOf(MainTab.COUNTER, MainTab.TO_BUY, MainTab.BILLS)
 }
 
 private data class TransientUiState(
@@ -116,6 +126,9 @@ private data class TransientUiState(
     val ownerSubTab: OwnerSubTab = OwnerSubTab.RETURNS,
     val activeSheet: ActiveSheet? = null,
     val toastMessage: String? = null,
+    val authBusy: Boolean = false,
+    val authError: String? = null,
+    val authNotice: String? = null,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -152,16 +165,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         dbStream1,
         dbStream2,
     ) { p, ui, d1, d2 ->
+        val effectiveTab = if (!p.account.isAdmin && ui.activeTab == MainTab.OWNER) {
+            MainTab.COUNTER
+        } else {
+            ui.activeTab
+        }
         StoreUiState(
             prefs = p,
-            activeTab = ui.activeTab,
+            activeTab = effectiveTab,
             searchQuery = ui.searchQuery,
             selectedShelfId = ui.selectedShelfId,
             toBuyFilter = ui.toBuyFilter,
             displayMenuOpen = ui.displayMenuOpen,
             basket = ui.basket,
             canUndo = ui.undoStack.isNotEmpty(),
-            ownerUnlocked = ui.ownerUnlocked,
+            ownerUnlocked = if (p.account.isAdmin) ui.ownerUnlocked else false,
             showPinPad = ui.showPinPad,
             pinInput = ui.pinInput,
             pinWrongError = ui.pinWrongError,
@@ -178,6 +196,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             creditors = d2.creditors,
             customers = d2.customers,
             pendingSyncCount = d2.pendingSyncCount,
+            authBusy = ui.authBusy,
+            authError = ui.authError,
+            authNotice = ui.authNotice,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -186,6 +207,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     fun selectTab(tab: MainTab) {
+        if (tab == MainTab.OWNER && !prefs.state.value.account.isAdmin) {
+            transient.update { it.copy(activeTab = MainTab.COUNTER, displayMenuOpen = false, activeSheet = null) }
+            return
+        }
         transient.update { it.copy(activeTab = tab, displayMenuOpen = false, activeSheet = null) }
     }
 
@@ -735,6 +760,169 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // --- MEDIA COMPRESSION HELPERS ---
     suspend fun importUriAsWebp(uri: Uri): String = photoStorage.saveSquareWebpFromUri(uri)
     suspend fun importCameraFileAsWebp(file: File): String = photoStorage.saveSquareWebpFromFile(file)
+
+    // --- ACCOUNTS, ROLES & ONBOARDING ---
+    fun clearAuthFeedback() {
+        transient.update { it.copy(authError = null, authNotice = null) }
+    }
+
+    fun continueOfflineOnboarding(
+        role: UserRole,
+        displayName: String,
+        storeCode: String,
+        preloadSampleCatalog: Boolean,
+    ) {
+        val cleanCode = storeCode.trim().uppercase().ifBlank { "CHAHAL-01" }
+        val cleanName = displayName.trim().ifBlank {
+            if (role == UserRole.ADMIN) "Store Admin" else "Counter Staff"
+        }
+        prefs.saveAccountSession(
+            AccountSession(
+                displayName = cleanName,
+                role = role,
+                storeCode = cleanCode,
+                isSignedIn = true,
+                isOfflineLocal = true,
+            ),
+        )
+        prefs.setOnboardingCompleted(true)
+        transient.update {
+            it.copy(
+                activeTab = MainTab.COUNTER,
+                ownerUnlocked = false,
+                authError = null,
+                authNotice = null,
+                toastMessage = if (role == UserRole.ADMIN) "Signed in as Admin · $cleanName" else "Counter Mode · $cleanName",
+            )
+        }
+        if (preloadSampleCatalog) {
+            viewModelScope.launch {
+                repo.populateMockData()
+            }
+        }
+    }
+
+    fun signInWithSupabase(
+        email: String,
+        password: String,
+        overrideUrl: String = "",
+        overrideAnonKey: String = "",
+        storeCode: String = "",
+    ) {
+        val currentPrefs = prefs.state.value
+        val url = overrideUrl.trim().ifBlank { currentPrefs.supabaseUrl }
+        val key = overrideAnonKey.trim().ifBlank { currentPrefs.supabaseAnonKey }
+        val code = storeCode.trim().uppercase().ifBlank { currentPrefs.storeCode }
+        if (overrideUrl.isNotBlank() || overrideAnonKey.isNotBlank()) {
+            prefs.updateSyncConfig(code, url, key)
+        }
+        viewModelScope.launch {
+            transient.update { it.copy(authBusy = true, authError = null, authNotice = null) }
+            when (val res = SupabaseAuthClient.signInWithPassword(url, key, email, password, code)) {
+                is AuthOutcome.Success -> {
+                    prefs.saveAccountSession(res.session)
+                    prefs.setOnboardingCompleted(true)
+                    transient.update {
+                        it.copy(
+                            authBusy = false,
+                            activeTab = MainTab.COUNTER,
+                            ownerUnlocked = false,
+                            toastMessage = res.message,
+                        )
+                    }
+                    SupabaseSyncScheduler.triggerImmediate(app)
+                }
+                is AuthOutcome.PendingEmailVerification -> {
+                    transient.update {
+                        it.copy(
+                            authBusy = false,
+                            authNotice = "Check ${res.email} to confirm your account, then sign in.",
+                        )
+                    }
+                }
+                is AuthOutcome.Error -> {
+                    transient.update { it.copy(authBusy = false, authError = res.message) }
+                }
+            }
+        }
+    }
+
+    fun signUpWithSupabase(
+        email: String,
+        password: String,
+        displayName: String,
+        storeCode: String,
+        overrideUrl: String = "",
+        overrideAnonKey: String = "",
+    ) {
+        val currentPrefs = prefs.state.value
+        val url = overrideUrl.trim().ifBlank { currentPrefs.supabaseUrl }
+        val key = overrideAnonKey.trim().ifBlank { currentPrefs.supabaseAnonKey }
+        val code = storeCode.trim().uppercase().ifBlank { currentPrefs.storeCode }
+        if (overrideUrl.isNotBlank() || overrideAnonKey.isNotBlank()) {
+            prefs.updateSyncConfig(code, url, key)
+        }
+        viewModelScope.launch {
+            transient.update { it.copy(authBusy = true, authError = null, authNotice = null) }
+            when (val res = SupabaseAuthClient.signUp(url, key, email, password, displayName, code)) {
+                is AuthOutcome.Success -> {
+                    prefs.saveAccountSession(res.session)
+                    prefs.setOnboardingCompleted(true)
+                    transient.update {
+                        it.copy(
+                            authBusy = false,
+                            activeTab = MainTab.COUNTER,
+                            ownerUnlocked = false,
+                            toastMessage = res.message,
+                        )
+                    }
+                    SupabaseSyncScheduler.triggerImmediate(app)
+                }
+                is AuthOutcome.PendingEmailVerification -> {
+                    transient.update {
+                        it.copy(
+                            authBusy = false,
+                            authNotice = "Confirmation link sent to ${res.email}. Confirm email, then sign in.",
+                        )
+                    }
+                }
+                is AuthOutcome.Error -> {
+                    transient.update { it.copy(authBusy = false, authError = res.message) }
+                }
+            }
+        }
+    }
+
+    fun switchLocalRole(role: UserRole) {
+        prefs.switchLocalRole(role)
+        transient.update {
+            it.copy(
+                activeTab = if (role == UserRole.STAFF && it.activeTab == MainTab.OWNER) MainTab.COUNTER else it.activeTab,
+                ownerUnlocked = if (role == UserRole.STAFF) false else it.ownerUnlocked,
+                displayMenuOpen = false,
+                toastMessage = if (role == UserRole.ADMIN) "Switched to Admin (Owner tab visible)" else "Switched to Staff (Owner tab hidden)",
+            )
+        }
+    }
+
+    fun openOnboarding() {
+        prefs.setOnboardingCompleted(false)
+        transient.update { it.copy(displayMenuOpen = false, activeSheet = null, authError = null, authNotice = null) }
+    }
+
+    fun signOut() {
+        prefs.signOut()
+        prefs.setOnboardingCompleted(false)
+        transient.update {
+            it.copy(
+                activeTab = MainTab.COUNTER,
+                ownerUnlocked = false,
+                displayMenuOpen = false,
+                activeSheet = null,
+                toastMessage = "Signed out",
+            )
+        }
+    }
 
     // --- SYNC CONFIG ---
     fun updateSyncConfig(storeCode: String, url: String, key: String) {

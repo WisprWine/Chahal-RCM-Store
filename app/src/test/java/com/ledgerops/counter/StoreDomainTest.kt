@@ -1,7 +1,14 @@
 package com.ledgerops.counter
 
+import com.ledgerops.counter.core.auth.AccountSession
+import com.ledgerops.counter.core.auth.UserRole
 import com.ledgerops.counter.core.backdrop.catalog.components.GlassNavConfig
 import com.ledgerops.counter.core.database.SaleLineSnapshot
+import com.ledgerops.counter.core.designsystem.AppLanguage
+import com.ledgerops.counter.core.designsystem.ThemePreference
+import com.ledgerops.counter.core.prefs.StorePrefsSnapshot
+import com.ledgerops.counter.ui.MainTab
+import com.ledgerops.counter.ui.StoreUiState
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -46,5 +53,33 @@ class StoreDomainTest {
         assertEquals(5.5f, defaults.blurRadiusDp)
         assertEquals(36f, defaults.lensHeightDp)
         assertEquals(40f, defaults.lensAmountDp)
+    }
+
+    @Test
+    fun nonAdminAccountsCannotSeeOwnerTab() {
+        val staffPrefs = StorePrefsSnapshot(
+            theme = ThemePreference.DARK,
+            language = AppLanguage.EN,
+            soundEnabled = true,
+            storeCode = "CHAHAL-01",
+            supabaseUrl = "",
+            supabaseAnonKey = "",
+            lastSyncEpochMillis = 0L,
+            account = AccountSession(role = UserRole.STAFF, isSignedIn = true),
+        )
+        val adminPrefs = staffPrefs.copy(
+            account = AccountSession(role = UserRole.ADMIN, isSignedIn = true),
+        )
+
+        val staffState = StoreUiState(prefs = staffPrefs)
+        val adminState = StoreUiState(prefs = adminPrefs)
+
+        assertFalse(staffState.isAdmin)
+        assertFalse(MainTab.OWNER in staffState.visibleTabs)
+        assertEquals(listOf(MainTab.COUNTER, MainTab.TO_BUY, MainTab.BILLS), staffState.visibleTabs)
+
+        assertTrue(adminState.isAdmin)
+        assertTrue(MainTab.OWNER in adminState.visibleTabs)
+        assertEquals(4, adminState.visibleTabs.size)
     }
 }
