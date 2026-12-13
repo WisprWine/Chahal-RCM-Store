@@ -15,7 +15,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -56,10 +59,17 @@ fun ToBuyScreen(
     onSelectFilter: (ToBuyFilter) -> Unit,
     onOpenSnap: () -> Unit,
     onToggleBought: (ToBuyEntity) -> Unit,
+    onScrollBackwardChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
     val strings = AppTheme.strings
+    val scrollState = rememberScrollState()
+    LaunchedEffect(scrollState) {
+        snapshotFlow { scrollState.canScrollBackward }
+            .distinctUntilChanged()
+            .collect { onScrollBackwardChange(it) }
+    }
 
     val pendingCount = remember(state.toBuyNotes) { state.toBuyNotes.count { !it.bought } }
     val doneCount = remember(state.toBuyNotes) { state.toBuyNotes.count { it.bought } }
@@ -67,7 +77,7 @@ fun ToBuyScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(
                 start = 20.dp,
                 end = 20.dp,

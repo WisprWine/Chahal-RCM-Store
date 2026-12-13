@@ -43,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -98,7 +99,7 @@ import com.ledgerops.counter.core.designsystem.AppTonalPill
 import com.ledgerops.counter.core.designsystem.RollingCounterText
 import com.ledgerops.counter.core.designsystem.ThemePreference
 import com.ledgerops.counter.core.designsystem.directionalSlideTransform
-import com.ledgerops.counter.core.designsystem.rememberOneUiCollapseState
+import com.ledgerops.counter.core.designsystem.OneUiScrollCollapseState
 import com.ledgerops.counter.core.designsystem.rememberParticleFlightController
 import com.ledgerops.counter.core.designsystem.rememberAppFeedback
 import com.ledgerops.counter.core.designsystem.appGlassSurface
@@ -199,10 +200,13 @@ fun StoreAppRoot(viewModel: MainViewModel) {
             },
         )
 
-        val collapseState = rememberOneUiCollapseState()
-        LaunchedEffect(state.activeTab, showGlassPlayground) {
-            collapseState.reset()
+        val collapseRangePx = with(LocalDensity.current) { 156.dp.toPx() }
+        val collapseStates = remember(collapseRangePx) {
+            MainTab.entries.associateWith { OneUiScrollCollapseState(collapseRangePx) }
         }
+        val tabScrolledMap = remember { mutableStateMapOf<MainTab, Boolean>() }
+        val activeCollapseState = collapseStates.getValue(state.activeTab)
+        val activeTabScrolled = tabScrolledMap[state.activeTab] == true
 
         val targetPageIndex = MainTab.entries.indexOf(state.activeTab).coerceAtLeast(0)
         val pageSlideOffset by animateFloatAsState(
@@ -263,7 +267,8 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     OneUiCollapsingScaffold(
                         title = headerTitle,
                         subtitle = headerSubtitle,
-                        collapseState = collapseState,
+                        collapseState = activeCollapseState,
+                        forceTopFade = activeTabScrolled,
                         actions = {
                             if (state.activeTab == MainTab.COUNTER && (state.basket.isNotEmpty() || state.heldBaskets.isNotEmpty())) {
                                 AppIconCircleButton(
@@ -346,6 +351,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                     selectedShelfId = state.selectedShelfId,
                                     language = state.prefs.language,
                                     flightController = flightController,
+                                    onScrollBackwardChange = { tabScrolledMap[MainTab.COUNTER] = it },
                                     onSearchChange = viewModel::setSearchQuery,
                                     onSelectShelf = { id ->
                                         feedback.tap()
@@ -379,6 +385,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                     topInsetPadding = topInsetPadding,
                                     bottomInsetPadding = bottomInsetClearance,
                                     state = state,
+                                    onScrollBackwardChange = { tabScrolledMap[MainTab.TO_BUY] = it },
                                     onSelectFilter = {
                                         feedback.tap()
                                         viewModel.setToBuyFilter(it)
@@ -397,6 +404,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                     topInsetPadding = topInsetPadding,
                                     bottomInsetPadding = bottomInsetClearance,
                                     state = state,
+                                    onScrollBackwardChange = { tabScrolledMap[MainTab.BILLS] = it },
                                     onResumeHeld = { held ->
                                         feedback.confirm()
                                         flightController.clearImmediate()
@@ -408,6 +416,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                     topInsetPadding = topInsetPadding,
                                     bottomInsetPadding = bottomInsetClearance,
                                     state = state,
+                                    onScrollBackwardChange = { tabScrolledMap[MainTab.OWNER] = it },
                                     onRequestBiometricUnlock = {
                                         feedback.tap()
                                         if (activity != null) {
@@ -566,7 +575,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                             }
                         }
                         val secondaryIslandText =
-                            if (colors.isDark) Color.White.copy(alpha = 0.78f) else colors.ink.copy(alpha = 0.72f)
+                            if (colors.isDark) Color.White.copy(alpha = 0.78f) else Color(0xFF4F4E4A)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -679,7 +688,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     )
                     val selectedIndex = MainTab.entries.indexOf(state.activeTab).coerceIn(0, navItems.lastIndex)
                     val navInactiveTint =
-                        if (colors.isDark) Color.White.copy(alpha = 0.78f) else colors.ink.copy(alpha = 0.72f)
+                        if (colors.isDark) Color.White.copy(alpha = 0.78f) else Color(0xFF4F4E4A)
                     val navTextShadow = remember(colors.isDark) {
                         if (colors.isDark) {
                             TextShadow(
@@ -1049,15 +1058,15 @@ private fun Modifier.liquidGlassCapsuleSurface(
 ): Modifier {
     val fillTint =
         if (isDark) Color(0xFF060608).copy(alpha = config.surfaceOpacity.coerceIn(0.01f, 0.90f))
-        else Color(0xFFFFFFFF).copy(alpha = (config.surfaceOpacity + 0.14f).coerceIn(0.20f, 0.85f))
+        else Color(0xFFDAD8D0).copy(alpha = (config.surfaceOpacity + 0.34f).coerceIn(0.44f, 0.78f))
     return drawBackdrop(
         backdrop = backdrop,
         shape = { CircleShape },
         effects = {
             if (config.enabled) {
                 colorControls(
-                    brightness = if (isDark) -0.10f else 0.06f,
-                    contrast = 0.86f,
+                    brightness = if (isDark) -0.10f else -0.04f,
+                    contrast = if (isDark) 0.86f else 0.92f,
                     saturation = config.vibrancy,
                 )
                 val clampedBlur = config.blurRadiusDp.coerceIn(0f, 6f)
@@ -1083,7 +1092,7 @@ private fun Modifier.liquidGlassCapsuleSurface(
                 blurRadius = 1.dp,
                 alpha = config.highlightOpacity.coerceIn(0f, 1f),
                 style = HighlightStyle.Default(
-                    color = if (isDark) Color.White.copy(alpha = 0.58f) else Color(0xFF090A0D).copy(alpha = 0.16f),
+                    color = if (isDark) Color.White.copy(alpha = 0.58f) else Color(0xFF141413).copy(alpha = 0.22f),
                 ),
             )
         },
@@ -1105,9 +1114,9 @@ private fun Modifier.liquidGlassCapsuleSurface(
                         )
                     } else {
                         listOf(
-                            Color.White.copy(alpha = 0.28f),
-                            Color(0xFFE8ECF5).copy(alpha = 0.14f),
-                            Color.Black.copy(alpha = 0.03f),
+                            Color(0xFFF6F5F1).copy(alpha = 0.34f),
+                            Color(0xFFDAD8D0).copy(alpha = 0.18f),
+                            Color(0xFF141413).copy(alpha = 0.05f),
                         )
                     },
                 ),

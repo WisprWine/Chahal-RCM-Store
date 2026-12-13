@@ -33,14 +33,17 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,6 +78,7 @@ import com.ledgerops.counter.core.designsystem.directionalSlideTransform
 import com.ledgerops.counter.core.designsystem.fullBleedHorizontal
 import com.ledgerops.counter.core.designsystem.horizontalEdgeFade
 import com.ledgerops.counter.core.designsystem.appGlassSurface
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -95,6 +99,7 @@ fun CounterScreen(
     onDecrementItem: (ItemWithVariants, anchorKey: String) -> Unit,
     onOpenUnlisted: () -> Unit,
     onOpenBarcodeScanner: () -> Unit,
+    onScrollBackwardChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
@@ -129,7 +134,15 @@ fun CounterScreen(
         }
     }
 
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(gridState) {
+        snapshotFlow { gridState.canScrollBackward }
+            .distinctUntilChanged()
+            .collect { onScrollBackwardChange(it) }
+    }
+
     LazyVerticalGrid(
+        state = gridState,
         columns = GridCells.Fixed(2),
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -455,9 +468,9 @@ private fun FastSellerFadeCard(
                         } else {
                             Brush.verticalGradient(
                                 0.0f to Color.Transparent,
-                                0.45f to Color.White.copy(alpha = 0.12f),
-                                0.78f to Color.White.copy(alpha = 0.86f),
-                                1.0f to Color.White.copy(alpha = 0.96f),
+                                0.45f to Color(0xFFE9E7E0).copy(alpha = 0.16f),
+                                0.78f to Color(0xFFE9E7E0).copy(alpha = 0.88f),
+                                1.0f to Color(0xFFE6E4DD).copy(alpha = 0.96f),
                             )
                         },
                     ),
@@ -591,9 +604,9 @@ private fun TallBleedCounterCard(
                             if (lightCleanCard) {
                                 Brush.verticalGradient(
                                     0.0f to Color.Transparent,
-                                    0.42f to Color.White.copy(alpha = 0.14f),
-                                    0.72f to Color.White.copy(alpha = 0.86f),
-                                    1.0f to Color.White.copy(alpha = 0.96f),
+                                    0.42f to Color(0xFFE9E7E0).copy(alpha = 0.16f),
+                                    0.72f to Color(0xFFE9E7E0).copy(alpha = 0.88f),
+                                    1.0f to Color(0xFFE6E4DD).copy(alpha = 0.96f),
                                 )
                             } else {
                                 Brush.verticalGradient(
@@ -667,7 +680,7 @@ private fun TallBleedCounterCard(
                                     .clip(CircleShape)
                                     .background(Color.White)
                                     .then(
-                                        if (!colors.isDark) Modifier.border(0.6.dp, Color(0x1C090A0D), CircleShape) else Modifier,
+                                        if (!colors.isDark) Modifier.border(0.85.dp, Color(0x28141413), CircleShape) else Modifier,
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -684,7 +697,7 @@ private fun TallBleedCounterCard(
                                     .clip(CircleShape)
                                     .background(Color.White)
                                     .then(
-                                        if (!colors.isDark) Modifier.border(0.6.dp, Color(0x1C090A0D), CircleShape) else Modifier,
+                                        if (!colors.isDark) Modifier.border(0.85.dp, Color(0x28141413), CircleShape) else Modifier,
                                     )
                                     .padding(horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -747,7 +760,7 @@ fun ProductFullBleedArt(
                     colors = if (colors.isDark) {
                         listOf(Color(0xFF060608), Color(0xFF000000))
                     } else {
-                        listOf(Color(0xFFFDFDFE), Color(0xFFEAECEF))
+                        listOf(Color(0xFFF6F5F1), Color(0xFFE4E2DA))
                     },
                 ),
             ),
@@ -756,7 +769,7 @@ fun ProductFullBleedArt(
             AppText(
                 text = initial,
                 style = AppTheme.typography.displayHero.copy(fontSize = 46.sp),
-                color = if (colors.isDark) Color.White.copy(alpha = 0.24f) else Color(0xFF090A0D).copy(alpha = 0.14f),
+                color = if (colors.isDark) Color.White.copy(alpha = 0.24f) else Color(0xFF141413).copy(alpha = 0.14f),
             )
         }
     }

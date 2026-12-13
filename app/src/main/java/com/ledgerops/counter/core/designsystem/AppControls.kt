@@ -119,9 +119,9 @@ fun Modifier.appGlassSurface(
         )
     } else {
         Brush.verticalGradient(
-            0.0f to Color(0x1E090A0D),
-            0.50f to Color(0x14090A0D),
-            1.0f to Color(0x10090A0D),
+            0.0f to colors.specularTop,
+            0.50f to colors.specularMid,
+            1.0f to colors.specularBottom,
         )
     }
     return this
@@ -493,7 +493,10 @@ fun <T> GlidingSegmentedTabs(
         modifier = modifier
             .fillMaxWidth()
             .height(44.dp)
-            .appGlassSurface(shape = CircleShape, fillColor = colors.surface)
+            .appGlassSurface(
+                shape = CircleShape,
+                fillColor = if (colors.isDark) colors.surface else colors.surfaceSubtle,
+            )
             .padding(4.dp),
     ) {
         val segWidth = maxWidth / count
@@ -502,12 +505,24 @@ fun <T> GlidingSegmentedTabs(
                 .offset(x = segWidth * animatedIndex)
                 .width(segWidth)
                 .height(36.dp)
-                .clip(CircleShape)
-                .background(colors.primary),
+                .then(
+                    if (colors.isDark) {
+                        Modifier
+                            .clip(CircleShape)
+                            .background(colors.primary)
+                    } else {
+                        Modifier.appGlassSurface(
+                            shape = CircleShape,
+                            fillColor = colors.surface,
+                            borderWidth = 0.8.dp,
+                        )
+                    },
+                ),
         )
         Row(modifier = Modifier.fillMaxSize()) {
             items.forEach { (key, label) ->
                 val active = key == selected
+                val activeInk = if (colors.isDark) colors.primaryInk else colors.ink
                 AppPressScaleBox(
                     onClick = { onSelect(key) },
                     scaleOnPress = 0.97f,
@@ -518,7 +533,7 @@ fun <T> GlidingSegmentedTabs(
                     AppText(
                         text = label,
                         style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (active) colors.primaryInk else colors.inkMuted,
+                        color = if (active) activeInk else colors.inkMuted,
                         maxLines = 1,
                     )
                 }
@@ -620,6 +635,7 @@ fun OneUiCollapsingScaffold(
     title: String,
     subtitle: String = "",
     collapseState: OneUiScrollCollapseState,
+    forceTopFade: Boolean = false,
     actions: @Composable RowScope.() -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable (topInsetPadding: Dp) -> Unit,
@@ -636,7 +652,8 @@ fun OneUiCollapsingScaffold(
     val currentHeightDp = expandedHeightDp - totalTravelDp * f
     val expandedAlpha = (1f - (f / 0.50f)).coerceIn(0f, 1f)
     val collapsedAlpha = ((f - 0.66f) / 0.34f).coerceIn(0f, 1f)
-    val fadeGradientAlpha = ((f - 0.03f) / 0.28f).coerceIn(0f, 1f)
+    val fadeGradientAlpha = maxOf((f / 0.14f).coerceIn(0f, 1f), if (forceTopFade) 1f else 0f)
+    val featherTailDp = 16.dp + 40.dp * fadeGradientAlpha
 
     Box(
         modifier = modifier
@@ -646,33 +663,24 @@ fun OneUiCollapsingScaffold(
         // Scrollable screen body starts below Domchat-proportioned header with generous spacing
         content(statusTopDp + currentHeightDp + 22.dp)
 
-        // Header optical backdrop & progressive top scroll fade (invisible at rest)
-        if (fadeGradientAlpha > 0.01f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(statusTopDp + currentHeightDp + 44.dp)
-                    .drawBehind {
-                        val headerPx = with(density) { (statusTopDp + currentHeightDp).toPx() }
-                        val stop = (headerPx / size.height).coerceIn(0.1f, 0.90f)
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0.0f to colors.background,
-                                stop to colors.background.copy(alpha = 0.96f),
-                                (stop + (1f - stop) * 0.55f) to colors.background.copy(alpha = 0.68f * fadeGradientAlpha),
-                                1.0f to Color.Transparent,
-                            ),
-                        )
-                    },
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(statusTopDp + currentHeightDp)
-                    .background(colors.background),
-            )
-        }
+        // Header optical backdrop with continuous soft feathered gradient (never a harsh edge)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(statusTopDp + currentHeightDp + featherTailDp)
+                .drawBehind {
+                    val headerPx = with(density) { (statusTopDp + currentHeightDp).toPx() }
+                    val stop = (headerPx / size.height).coerceIn(0.1f, 0.92f)
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.0f to colors.background,
+                            (stop * 0.94f) to colors.background.copy(alpha = 0.98f),
+                            (stop + (1f - stop) * 0.45f) to colors.background.copy(alpha = if (fadeGradientAlpha > 0.01f) 0.68f * fadeGradientAlpha else 0.42f),
+                            1.0f to Color.Transparent,
+                        ),
+                    )
+                },
+        )
 
         // Expanded OneUI centered display block + pinned top actions bar
         Box(
