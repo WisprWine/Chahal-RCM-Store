@@ -108,10 +108,10 @@ fun OwnerVaultScreen(
             .padding(
                 start = 20.dp,
                 end = 20.dp,
-                top = topInsetPadding + 8.dp,
+                top = topInsetPadding + 14.dp,
                 bottom = bottomInsetPadding,
             ),
-        verticalArrangement = Arrangement.spacedBy(26.dp),
+        verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
         AnimatedContent(
             targetState = state.ownerUnlocked,
@@ -788,7 +788,7 @@ private fun ShopDailySection(
                     AppText(text = strings.syncSettingsTitle, style = AppTheme.typography.bodyBold)
                     AppBadge(
                         text = "${state.pendingSyncCount} queued",
-                        color = colors.primarySoft,
+                        color = colors.surface,
                         textColor = colors.inkMuted,
                     )
                 }

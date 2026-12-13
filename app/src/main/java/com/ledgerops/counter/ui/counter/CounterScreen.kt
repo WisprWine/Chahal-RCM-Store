@@ -1,10 +1,16 @@
 package com.ledgerops.counter.ui.counter
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -64,6 +70,7 @@ import com.ledgerops.counter.core.designsystem.AppText
 import com.ledgerops.counter.core.designsystem.AppTextField
 import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
+import com.ledgerops.counter.core.designsystem.RollingCounterText
 import com.ledgerops.counter.core.designsystem.directionalSlideTransform
 import com.ledgerops.counter.core.designsystem.fullBleedHorizontal
 import com.ledgerops.counter.core.designsystem.horizontalEdgeFade
@@ -128,11 +135,11 @@ fun CounterScreen(
         contentPadding = PaddingValues(
             start = 22.dp,
             end = 22.dp,
-            top = topInsetPadding + 8.dp,
+            top = topInsetPadding + 14.dp,
             bottom = bottomInsetPadding,
         ),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         // Search capsule + Quick "+ ₹" pill
         item(span = { GridItemSpan(2) }) {
@@ -443,15 +450,27 @@ private fun FastSellerFadeCard(
                     ),
             )
 
-            if (qty > 0) {
-                AppBadge(
-                    text = "${qty}×",
-                    color = colors.primary,
-                    textColor = colors.primaryInk,
+            AnimatedVisibility(
+                visible = qty > 0,
+                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.72f, animationSpec = spring(0.75f, 400f)),
+                exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.72f, animationSpec = tween(140)),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp),
+            ) {
+                Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(10.dp),
-                )
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    RollingCounterText(
+                        count = qty,
+                        formatter = { "${it}×" },
+                        style = AppTheme.typography.label.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Bold),
+                        color = Color(0xFF08080A),
+                    )
+                }
             }
 
             Column(
@@ -557,7 +576,7 @@ private fun TallBleedCounterCard(
                         ),
                 )
 
-                // Top corner tag pill for Sizes or Loose weight clarity
+                // Top corner tag pill for Sizes or Loose weight clarity: pure black + Domchat glassy border
                 if (item.pricingType != PricingType.SINGLE) {
                     AppBadge(
                         text = if (item.pricingType == PricingType.VARIANTS) {
@@ -565,8 +584,9 @@ private fun TallBleedCounterCard(
                         } else {
                             strings.looseTag
                         },
-                        color = Color.Black.copy(alpha = 0.62f),
+                        color = Color.Black,
                         textColor = Color.White,
+                        glassBorder = true,
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(12.dp),
@@ -612,7 +632,7 @@ private fun TallBleedCounterCard(
                         if (qty == 0) {
                             Box(
                                 modifier = anchorModifier
-                                    .size(34.dp)
+                                    .size(36.dp)
                                     .clip(CircleShape)
                                     .background(Color.White),
                                 contentAlignment = Alignment.Center,
@@ -626,10 +646,9 @@ private fun TallBleedCounterCard(
                         } else {
                             Row(
                                 modifier = anchorModifier
-                                    .height(34.dp)
+                                    .height(36.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.16f))
-                                    .border(0.7.dp, Color.White.copy(alpha = 0.34f), CircleShape)
+                                    .background(Color.White)
                                     .padding(horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -637,25 +656,28 @@ private fun TallBleedCounterCard(
                                 AppPressScaleBox(
                                     onClick = onDecrement,
                                     modifier = Modifier
-                                        .size(26.dp)
+                                        .size(28.dp)
                                         .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.45f)),
+                                        .background(Color.White),
                                 ) {
-                                    AppIcon(imageVector = AppIcons.Minus, tint = Color.White, size = 13.dp)
+                                    AppIcon(imageVector = AppIcons.Minus, tint = Color(0xFF08080A), size = 14.dp)
                                 }
-                                AppText(
-                                    text = "$qty",
-                                    style = AppTheme.typography.priceTabular.copy(fontSize = 13.5.sp),
-                                    color = Color.White,
+                                RollingCounterText(
+                                    count = qty,
+                                    style = AppTheme.typography.priceTabular.copy(
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = Color(0xFF08080A),
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .size(26.dp)
+                                        .size(28.dp)
                                         .clip(CircleShape)
                                         .background(Color.White),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    AppIcon(imageVector = AppIcons.Plus, tint = Color(0xFF08080A), size = 13.dp)
+                                    AppIcon(imageVector = AppIcons.Plus, tint = Color(0xFF08080A), size = 14.dp)
                                 }
                             }
                         }
@@ -686,9 +708,9 @@ fun ProductFullBleedArt(
             modifier = modifier.background(
                 Brush.linearGradient(
                     colors = if (colors.isDark) {
-                        listOf(Color(0xFF171820), Color(0xFF09090D))
+                        listOf(Color(0xFF060608), Color(0xFF000000))
                     } else {
-                        listOf(Color(0xFF232530), Color(0xFF111218))
+                        listOf(Color(0xFF14151A), Color(0xFF08080A))
                     },
                 ),
             ),

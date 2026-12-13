@@ -53,6 +53,7 @@ internal class MicroParticle(
 internal class ParticleBurst(
     val startNs: Long,
     val reverse: Boolean,
+    val anchorKey: String,
     val amountRs: Int,
     val startAnchor: Offset,
     val endAnchor: Offset,
@@ -122,10 +123,24 @@ class ParticleFlightController {
         }
     }
 
-    private fun resolveNumberTarget(screen: Offset): Offset = when {
-        !amountRect.isEmpty -> amountRect.center
-        !dockRect.isEmpty -> Offset(dockRect.left + dockRect.width * 0.22f, dockRect.center.y)
-        else -> Offset(screen.x * 0.24f, screen.y - 260f)
+    fun clearDockGeometry() {
+        dockRect = Rect.Zero
+        amountRect = Rect.Zero
+    }
+
+    internal fun liveAmountTopAnchor(): Offset? =
+        if (!amountRect.isEmpty) {
+            Offset(amountRect.center.x, amountRect.top + 3f)
+        } else {
+            null
+        }
+
+    internal fun liveItemAnchor(key: String): Offset? = anchors[key]
+
+    private fun resolveNumberTopTarget(screen: Offset): Offset = when {
+        !amountRect.isEmpty -> Offset(amountRect.center.x, amountRect.top + 3f)
+        !dockRect.isEmpty -> Offset(dockRect.left + dockRect.width * 0.30f, dockRect.top + 12f)
+        else -> Offset(screen.x * 0.30f, screen.y - 310f)
     }
 
     fun findAnchorForItem(itemId: String): String = when {
@@ -140,8 +155,14 @@ class ParticleFlightController {
         lastAnchorKey = anchorKey
         val screen = screenExtent
         val start = anchors[anchorKey] ?: Offset(screen.x * 0.5f, screen.y * 0.45f)
-        val end = resolveNumberTarget(screen)
-        enqueueBurst(reverse = false, amountRs = amountRs, startAnchor = start, endAnchor = end)
+        val end = resolveNumberTopTarget(screen)
+        enqueueBurst(
+            reverse = false,
+            anchorKey = anchorKey,
+            amountRs = amountRs,
+            startAnchor = start,
+            endAnchor = end,
+        )
     }
 
     fun launchReverse(anchorKey: String, amountRs: Int) {
@@ -149,8 +170,14 @@ class ParticleFlightController {
         lastAnchorKey = anchorKey
         val screen = screenExtent
         val end = anchors[anchorKey] ?: Offset(screen.x * 0.5f, screen.y * 0.45f)
-        val start = resolveNumberTarget(screen)
-        enqueueBurst(reverse = true, amountRs = amountRs, startAnchor = start, endAnchor = end)
+        val start = resolveNumberTopTarget(screen)
+        enqueueBurst(
+            reverse = true,
+            anchorKey = anchorKey,
+            amountRs = amountRs,
+            startAnchor = start,
+            endAnchor = end,
+        )
         dockSpringVelY += 2.2f
         dockSpringVelScale -= 0.03f
     }
@@ -167,6 +194,7 @@ class ParticleFlightController {
 
     private fun enqueueBurst(
         reverse: Boolean,
+        anchorKey: String,
         amountRs: Int,
         startAnchor: Offset,
         endAnchor: Offset,
@@ -199,6 +227,7 @@ class ParticleFlightController {
             ParticleBurst(
                 startNs = now,
                 reverse = reverse,
+                anchorKey = anchorKey,
                 amountRs = amountRs,
                 startAnchor = startAnchor,
                 endAnchor = endAnchor,
@@ -314,9 +343,19 @@ fun ParticleStreamOverlay(
         val nowNs = System.nanoTime()
         val pxPerDp = with(density) { 1.dp.toPx() }
 
+        val liveTopAmount = controller.liveAmountTopAnchor()
+
         for (burst in bursts) {
-            val p0 = burst.startAnchor
-            val p2 = burst.endAnchor
+            val p0 = if (burst.reverse) {
+                liveTopAmount ?: burst.startAnchor
+            } else {
+                controller.liveItemAnchor(burst.anchorKey) ?: burst.startAnchor
+            }
+            val p2 = if (burst.reverse) {
+                controller.liveItemAnchor(burst.anchorKey) ?: burst.endAnchor
+            } else {
+                liveTopAmount ?: burst.endAnchor
+            }
             val midX = (p0.x + p2.x) * 0.5f
 
             for (p in burst.particles) {
@@ -325,22 +364,32 @@ fun ParticleStreamOverlay(
                 val u = (localNs.toFloat() / p.travelNs.toFloat()).coerceIn(0f, 1f)
                 if (u >= 1f) continue
 
-                // Smooth acceleration + organic rise/swirl before pouring into destination
+                // Smooth arc that erupts cleanly out of TOP of amount (reverse) or pours cleanly down into TOP of amount (forward)
                 val easeU = u * u * (3f - 2f * u)
-                val riseEnv = sin(u * PI.toFloat()).pow(0.75f)
-                val apexY = min(p0.y, p2.y) - p.arcLift * pxPerDp * 0.45f + p.driftY * pxPerDp * riseEnv
-                val ctrl = Offset(midX + p.driftX * pxPerDp, apexY)
+                val riseEnv = sin(u * PI.toFloat()).pow(0.78f)
+                val topMargin = if (burst.reverse) p0.y else p2.y
+                val apexY = min(min(p0.y, p2.y), topMargin) - p.arcLift * pxPerDp * 0.52f + p.driftY * pxPerDp * riseEnv
+                val ctrlX = midX + p.driftX * pxPerDp * 0.72f
+                val ctrl = Offset(ctrlX, apexY)
 
                 val inv = 1f - easeU
                 val bx = inv * inv * p0.x + 2f * inv * easeU * ctrl.x + easeU * easeU * p2.x
                 val by = inv * inv * p0.y + 2f * inv * easeU * ctrl.y + easeU * easeU * p2.y
 
-                // Organic multi-frequency wobble + vortex funnel narrowing near arrival
-                val funnelWidth = (1f - easeU * 0.86f)
+                // Keep start/end scatter pinpoint (0 at u=0 and u=1) so every burst cleanly starts/lands at the TOP of ₹ amount!
                 val angle = p.seedAngle + u * p.swirlCycles * (2f * PI.toFloat())
-                val swirl = p.swirlRadius * pxPerDp * riseEnv * funnelWidth
-                val px = bx + p.seedOffsetX * pxPerDp * (1f - u) + cos(angle) * swirl
-                val py = by + p.seedOffsetY * pxPerDp * (1f - u) + sin(angle) * swirl * 0.55f
+                val swirl = p.swirlRadius * pxPerDp * riseEnv * riseEnv
+                val px = bx + p.seedOffsetX * pxPerDp * riseEnv + cos(angle) * swirl
+                var py = by + p.seedOffsetY * pxPerDp * riseEnv + sin(angle) * swirl * 0.50f
+                if (!burst.reverse && u > 0.65f) {
+                    val clampFactor = ((u - 0.65f) / 0.35f).coerceIn(0f, 1f)
+                    val maxAllowedY = p2.y + (1f - clampFactor) * 10f * pxPerDp
+                    if (py > maxAllowedY) py = maxAllowedY
+                } else if (burst.reverse && u < 0.35f) {
+                    val clampFactor = (1f - u / 0.35f).coerceIn(0f, 1f)
+                    val maxAllowedY = p0.y + (1f - clampFactor) * 8f * pxPerDp
+                    if (py > maxAllowedY) py = maxAllowedY
+                }
 
                 // Alpha fade-in on eruption, sharp brightness in flight, smooth absorb on dock/button entry
                 val fadeIn = min(1f, u / 0.14f)

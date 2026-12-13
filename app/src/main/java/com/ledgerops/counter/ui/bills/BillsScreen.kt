@@ -55,7 +55,7 @@ fun BillsScreen(
             .padding(
                 start = 20.dp,
                 end = 20.dp,
-                top = topInsetPadding + 8.dp,
+                top = topInsetPadding + 14.dp,
                 bottom = bottomInsetPadding,
             ),
         verticalArrangement = Arrangement.spacedBy(28.dp),
@@ -226,7 +226,7 @@ fun BillsScreen(
                         }
                         val payColor = when (sale.paymentMethod) {
                             PaymentMethod.CASH -> colors.priceSoft
-                            PaymentMethod.UPI -> colors.primarySoft
+                            PaymentMethod.UPI -> colors.surface
                             PaymentMethod.TAB -> colors.secondarySoft
                         }
                         val payTextColor = when (sale.paymentMethod) {

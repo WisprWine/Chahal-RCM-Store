@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -12,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -42,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
@@ -49,6 +52,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -58,6 +63,7 @@ import com.ledgerops.counter.core.database.CustomerEntity
 import com.ledgerops.counter.core.database.ItemEntity
 import com.ledgerops.counter.core.database.PaymentMethod
 import com.ledgerops.counter.core.database.SaleLineSnapshot
+import com.ledgerops.counter.core.designsystem.AppBadge
 import com.ledgerops.counter.core.designsystem.AppIcon
 import com.ledgerops.counter.core.designsystem.AppIcons
 import com.ledgerops.counter.core.designsystem.AppPressScaleBox
@@ -72,6 +78,7 @@ import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
 import com.ledgerops.counter.core.designsystem.DirectionalTabContent
 import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
+import com.ledgerops.counter.core.designsystem.RollingCounterText
 import com.ledgerops.counter.core.designsystem.appGlassSurface
 import com.ledgerops.counter.core.designsystem.directionalSlideTransform
 import com.ledgerops.counter.ui.ActiveSheet
@@ -414,8 +421,13 @@ fun CheckoutSheet(
         AnimatedContent(
             targetState = sheet.completed,
             transitionSpec = {
-                (fadeIn(tween(240)) + scaleIn(initialScale = 0.94f, animationSpec = spring(0.82f, 380f)))
-                    .togetherWith(fadeOut(tween(140)))
+                (
+                    fadeIn(tween(260)) +
+                        scaleIn(initialScale = 0.92f, animationSpec = spring(0.78f, 340f)) +
+                        slideInVertically(spring(0.84f, 360f)) { it / 14 }
+                    ).togetherWith(
+                    fadeOut(tween(140)),
+                )
             },
             label = "checkoutCompleteMorph",
         ) { completed ->
@@ -436,11 +448,16 @@ fun CheckoutSheet(
                     animationSpec = spring(dampingRatio = 0.80f, stiffness = 420f),
                     label = "itemsChevron",
                 )
+                val animatedTotal by animateIntAsState(
+                    targetValue = basketTotal,
+                    animationSpec = tween(durationMillis = 240),
+                    label = "checkoutTotalAnim",
+                )
 
                 Column(modifier = Modifier.fillMaxWidth()) {
                     AppSheetHeader(title = strings.checkout, closeLabel = strings.close, onClose = onDismiss)
 
-                    // Calm Hero Total + Collapsible Items Pill (no crowded +/- wall by default)
+                    // Calm Hero Total + Collapsible Items Pill (zero crowded +/- clutter by default)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -455,7 +472,7 @@ fun CheckoutSheet(
                                 color = colors.inkMuted,
                             )
                             AppText(
-                                text = "₹$basketTotal",
+                                text = "₹$animatedTotal",
                                 style = AppTheme.typography.kpiHero.copy(fontSize = 36.sp),
                                 color = colors.price,
                             )
@@ -471,11 +488,18 @@ fun CheckoutSheet(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                AppText(
-                                    text = "$totalItemCount ${if (totalItemCount == 1) strings.itemSingular else strings.itemPlural}",
-                                    style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                                    color = colors.ink,
-                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    RollingCounterText(
+                                        count = totalItemCount,
+                                        style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                                        color = colors.ink,
+                                    )
+                                    AppText(
+                                        text = if (totalItemCount == 1) strings.itemSingular else strings.itemPlural,
+                                        style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                                        color = colors.ink,
+                                    )
+                                }
                                 AppIcon(
                                     imageVector = AppIcons.ChevronDown,
                                     tint = colors.inkMuted,
@@ -587,6 +611,11 @@ fun CheckoutSheet(
                         when (method) {
                             PaymentMethod.CASH -> {
                                 val diff = sheet.cashReceived - basketTotal
+                                val animatedDiffAbs by animateIntAsState(
+                                    targetValue = abs(diff),
+                                    animationSpec = tween(durationMillis = 220),
+                                    label = "cashDiffAnim",
+                                )
                                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     AppSettingsGroup {
                                         Row(
@@ -613,7 +642,7 @@ fun CheckoutSheet(
                                                 )
                                             }
                                             AppText(
-                                                text = if (diff == 0) "₹0" else "₹${abs(diff)}",
+                                                text = if (diff == 0) "₹0" else "₹$animatedDiffAbs",
                                                 style = AppTheme.typography.priceLarge.copy(fontSize = 26.sp),
                                                 color = if (diff >= 0) colors.price else colors.danger,
                                             )
@@ -744,7 +773,7 @@ fun CheckoutSheet(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .then(
-                                                        if (chosen) Modifier.background(colors.primarySoft) else Modifier,
+                                                        if (chosen) Modifier.background(colors.priceSoft) else Modifier,
                                                     )
                                                     .padding(horizontal = 16.dp, vertical = 14.dp),
                                             ) {
@@ -782,7 +811,7 @@ fun CheckoutSheet(
 
                     Spacer(Modifier.height(20.dp))
                     AppPrimaryButton(
-                        text = "${strings.completeSale} · ₹$basketTotal",
+                        text = "${strings.completeSale} · ₹$animatedTotal",
                         icon = AppIcons.ArrowRight,
                         onClick = onConfirmSale,
                         enabled = basket.isNotEmpty() && (sheet.paymentMethod != PaymentMethod.TAB || sheet.selectedCustomerId != null),
@@ -798,8 +827,10 @@ private data class SealSpark(
     val baseAngleRad: Float,
     val spinRad: Float,
     val startRadiusFactor: Float,
+    val outRadiusFactor: Float,
     val radiusDp: Float,
     val isAccent: Boolean,
+    val isBurstLayer: Boolean,
 )
 
 @Composable
@@ -813,27 +844,48 @@ private fun SaleCompletionHero(
 ) {
     val colors = AppTheme.colors
     val strings = AppTheme.strings
+    val haptics = LocalHapticFeedback.current
     val timeline = remember { Animatable(0f) }
-    val sealSpring = remember { Animatable(0.82f) }
+    val sealSpring = remember { Animatable(0.76f) }
+    val receiptCardReveal = remember { Animatable(0f) }
+    val ctaReveal = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        timeline.animateTo(1f, tween(durationMillis = 820, easing = FastOutSlowInEasing))
+        timeline.animateTo(1f, tween(durationMillis = 980, easing = FastOutSlowInEasing))
     }
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(380L)
-        sealSpring.animateTo(1.06f, spring(dampingRatio = 0.55f, stiffness = 460f))
+        kotlinx.coroutines.delay(340L)
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        sealSpring.animateTo(1.09f, spring(dampingRatio = 0.50f, stiffness = 480f))
         sealSpring.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 360f))
     }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(160L)
+        receiptCardReveal.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 340f))
+    }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(300L)
+        ctaReveal.animateTo(1f, spring(dampingRatio = 0.84f, stiffness = 340f))
+    }
+
+    val rolledTotal by animateIntAsState(
+        targetValue = total,
+        animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing),
+        label = "receiptTotalCountUp",
+    )
 
     val sparks = remember {
-        List(44) { i ->
-            val angle = (i.toFloat() / 44f) * (2f * PI.toFloat()) + (i % 3) * 0.14f
+        List(72) { i ->
+            val burstLayer = i >= 36
+            val angle = (i.toFloat() / 36f) * (2f * PI.toFloat()) + (i % 5) * 0.13f
             SealSpark(
                 baseAngleRad = angle,
-                spinRad = if (i % 2 == 0) 1.55f else 1.05f,
-                startRadiusFactor = 0.78f + (i % 5) * 0.055f,
-                radiusDp = 1.1f + (i % 4) * 0.45f,
+                spinRad = if (i % 2 == 0) 1.65f else -1.15f,
+                startRadiusFactor = 0.82f + (i % 6) * 0.045f,
+                outRadiusFactor = 0.56f + (i % 7) * 0.068f,
+                radiusDp = if (burstLayer) 0.9f + (i % 4) * 0.48f else 1.15f + (i % 4) * 0.42f,
                 isAccent = i % 3 == 0,
+                isBurstLayer = burstLayer,
             )
         }
     }
@@ -852,38 +904,54 @@ private fun SaleCompletionHero(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 6.dp),
+            .padding(top = 8.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(144.dp)
+                .size(164.dp)
                 .graphicsLayer {
                     scaleX = sealSpring.value
                     scaleY = sealSpring.value
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(modifier = Modifier.size(144.dp)) {
+            Canvas(modifier = Modifier.size(164.dp)) {
                 val p = timeline.value
                 val cx = size.width / 2f
                 val cy = size.height / 2f
-                val sealR = 37.dp.toPx()
+                val sealR = 40.dp.toPx()
 
-                // Phase 1: Converging spiral of white & emerald particles pulling into the seal
-                if (p < 0.72f) {
-                    val swarmT = (p / 0.58f).coerceIn(0f, 1f)
-                    val fadeOutT = if (p > 0.46f) 1f - ((p - 0.46f) / 0.26f).coerceIn(0f, 1f) else 1f
-                    val enterFade = (p / 0.14f).coerceIn(0f, 1f)
+                // Ambient luminous emerald aura behind medallion
+                val auraAlpha = ((p - 0.18f) / 0.40f).coerceIn(0f, 1f) * 0.28f
+                if (auraAlpha > 0f) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0.0f to colors.price.copy(alpha = auraAlpha),
+                            0.62f to colors.price.copy(alpha = auraAlpha * 0.35f),
+                            1.0f to Color.Transparent,
+                            center = Offset(cx, cy),
+                            radius = size.minDimension * 0.50f,
+                        ),
+                        radius = size.minDimension * 0.50f,
+                        center = Offset(cx, cy),
+                    )
+                }
+
+                // Layer 1 (0.0 -> 0.54): Inward spiraling energy particles converging into the seal
+                if (p < 0.60f) {
+                    val swarmT = (p / 0.46f).coerceIn(0f, 1f)
+                    val fadeOutT = if (p > 0.38f) 1f - ((p - 0.38f) / 0.22f).coerceIn(0f, 1f) else 1f
+                    val enterFade = (p / 0.12f).coerceIn(0f, 1f)
                     val outerMax = size.minDimension * 0.48f
-                    sparks.forEach { s ->
+                    sparks.filter { !it.isBurstLayer }.forEach { s ->
                         val eased = 1f - (1f - swarmT) * (1f - swarmT)
-                        val r = lerp(outerMax * s.startRadiusFactor, sealR * 0.88f, eased)
+                        val r = lerp(outerMax * s.startRadiusFactor, sealR * 0.85f, eased)
                         val theta = s.baseAngleRad + (1f - eased) * s.spinRad
                         val px = cx + cos(theta) * r
                         val py = cy + sin(theta) * r
-                        val dotAlpha = enterFade * fadeOutT * if (s.isAccent) 0.90f else 0.78f
+                        val dotAlpha = enterFade * fadeOutT * if (s.isAccent) 0.92f else 0.82f
                         drawCircle(
                             color = if (s.isAccent) colors.price.copy(alpha = dotAlpha) else Color.White.copy(alpha = dotAlpha),
                             radius = s.radiusDp.dp.toPx() * lerp(1.1f, 0.55f, eased),
@@ -892,29 +960,52 @@ private fun SaleCompletionHero(
                     }
                 }
 
-                // Phase 2: Outward soft emerald halo pulse + circular seal disc & swept arc
+                // Layer 2 (0.34 -> 1.0): Celebratory micro-sparkle burst blooming outward when seal locks in
                 if (p > 0.34f) {
-                    val rippleT = ((p - 0.34f) / 0.52f).coerceIn(0f, 1f)
-                    val rippleR = lerp(sealR * 0.9f, size.minDimension * 0.47f, rippleT)
-                    val rippleAlpha = (1f - rippleT) * 0.42f
-                    drawCircle(
-                        color = colors.price.copy(alpha = rippleAlpha),
-                        radius = rippleR,
-                        center = Offset(cx, cy),
-                        style = Stroke(width = lerp(2.6.dp.toPx(), 0.6.dp.toPx(), rippleT)),
-                    )
+                    val burstT = ((p - 0.34f) / 0.66f).coerceIn(0f, 1f)
+                    val eased = 1f - (1f - burstT) * (1f - burstT) * (1f - burstT)
+                    val burstFade = if (burstT > 0.45f) 1f - ((burstT - 0.45f) / 0.55f).coerceIn(0f, 1f) else 1f
+                    val maxOrbit = size.minDimension * 0.49f
+                    sparks.filter { it.isBurstLayer }.forEach { s ->
+                        val r = lerp(sealR * 0.88f, maxOrbit * (0.48f + s.outRadiusFactor * 0.52f), eased)
+                        val theta = s.baseAngleRad + eased * 0.25f * if (s.spinRad > 0f) 1f else -1f
+                        val px = cx + cos(theta) * r
+                        val py = cy + sin(theta) * r + burstT * burstT * 6.dp.toPx()
+                        val dotAlpha = burstFade * if (s.isAccent) 0.90f else 0.85f
+                        drawCircle(
+                            color = if (s.isAccent) colors.price.copy(alpha = dotAlpha) else Color.White.copy(alpha = dotAlpha),
+                            radius = s.radiusDp.dp.toPx() * lerp(1.15f, 0.35f, eased),
+                            center = Offset(px, py),
+                        )
+                    }
                 }
 
-                val discT = ((p - 0.32f) / 0.26f).coerceIn(0f, 1f)
+                // Twin staggered concentric shockwave ripples
+                listOf(0.32f to 0.48f, 0.42f to 0.52f).forEach { (startP, spanP) ->
+                    if (p > startP) {
+                        val rt = ((p - startP) / spanP).coerceIn(0f, 1f)
+                        val rRadius = lerp(sealR * 0.92f, size.minDimension * 0.49f, rt)
+                        val rAlpha = (1f - rt) * 0.46f
+                        drawCircle(
+                            color = colors.price.copy(alpha = rAlpha),
+                            radius = rRadius,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = lerp(2.6.dp.toPx(), 0.5.dp.toPx(), rt)),
+                        )
+                    }
+                }
+
+                // Pure black center seal backing + subtle emerald sheen + bright ring sweep
+                val discT = ((p - 0.28f) / 0.24f).coerceIn(0f, 1f)
                 if (discT > 0f) {
                     drawCircle(
-                        color = colors.price.copy(alpha = discT * 0.18f),
-                        radius = sealR * lerp(0.68f, 1f, discT),
+                        color = colors.price.copy(alpha = discT * 0.22f),
+                        radius = sealR * lerp(0.65f, 1f, discT),
                         center = Offset(cx, cy),
                     )
                 }
 
-                val ringT = ((p - 0.36f) / 0.36f).coerceIn(0f, 1f)
+                val ringT = ((p - 0.32f) / 0.34f).coerceIn(0f, 1f)
                 if (ringT > 0f) {
                     drawArc(
                         color = colors.price,
@@ -923,17 +1014,17 @@ private fun SaleCompletionHero(
                         useCenter = false,
                         topLeft = Offset(cx - sealR, cy - sealR),
                         size = Size(sealR * 2f, sealR * 2f),
-                        style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round),
+                        style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round),
                     )
                 }
 
-                // Phase 3: Continuous path-trimmed checkmark inside the sealed ring
-                val checkT = ((p - 0.54f) / 0.36f).coerceIn(0f, 1f)
+                // Smooth path-trimmed crisp pure-white checkmark
+                val checkT = ((p - 0.48f) / 0.34f).coerceIn(0f, 1f)
                 if (checkT > 0f) {
                     checkPath.reset()
-                    checkPath.moveTo(cx - 14.dp.toPx(), cy + 1.dp.toPx())
-                    checkPath.lineTo(cx - 4.dp.toPx(), cy + 11.dp.toPx())
-                    checkPath.lineTo(cx + 15.dp.toPx(), cy - 10.dp.toPx())
+                    checkPath.moveTo(cx - 15.dp.toPx(), cy + 1.5.dp.toPx())
+                    checkPath.lineTo(cx - 4.dp.toPx(), cy + 12.5.dp.toPx())
+                    checkPath.lineTo(cx + 16.5.dp.toPx(), cy - 10.5.dp.toPx())
                     pathMeasure.setPath(checkPath, false)
                     segmentPath.reset()
                     pathMeasure.getSegment(0f, pathMeasure.length * checkT, segmentPath, true)
@@ -941,7 +1032,7 @@ private fun SaleCompletionHero(
                         path = segmentPath,
                         color = Color.White,
                         style = Stroke(
-                            width = 3.2.dp.toPx(),
+                            width = 3.4.dp.toPx(),
                             cap = StrokeCap.Round,
                             join = StrokeJoin.Round,
                         ),
@@ -951,23 +1042,39 @@ private fun SaleCompletionHero(
         }
 
         Column(
+            modifier = Modifier.graphicsLayer {
+                alpha = receiptCardReveal.value
+                translationY = (1f - receiptCardReveal.value) * 14f
+            },
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            AppBadge(
+                text = "PAID · $methodLabel".uppercase(),
+                color = colors.priceSoft,
+                textColor = colors.price,
+                glassBorder = false,
+            )
             AppText(text = strings.saleRecorded, style = AppTheme.typography.title)
-            AppText(text = strings.saleRecordedSub, style = AppTheme.typography.body, color = colors.inkMuted)
         }
 
-        AppSettingsGroup {
+        AppSettingsGroup(
+            modifier = Modifier.graphicsLayer {
+                alpha = receiptCardReveal.value
+                scaleX = lerp(0.95f, 1f, receiptCardReveal.value)
+                scaleY = lerp(0.95f, 1f, receiptCardReveal.value)
+                translationY = (1f - receiptCardReveal.value) * 18f
+            },
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 15.dp),
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    AppText(text = methodLabel, style = AppTheme.typography.bodyBold)
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    AppText(text = strings.total, style = AppTheme.typography.bodyBold)
                     AppText(
                         text = "$itemCount ${if (itemCount == 1) strings.itemSingular else strings.itemPlural}",
                         style = AppTheme.typography.label,
@@ -975,8 +1082,8 @@ private fun SaleCompletionHero(
                     )
                 }
                 AppText(
-                    text = "₹$total",
-                    style = AppTheme.typography.priceLarge.copy(fontSize = 24.sp),
+                    text = "₹$rolledTotal",
+                    style = AppTheme.typography.kpiHero.copy(fontSize = 30.sp),
                     color = colors.price,
                 )
             }
@@ -985,7 +1092,8 @@ private fun SaleCompletionHero(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                        .background(colors.priceSoft)
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -996,7 +1104,7 @@ private fun SaleCompletionHero(
                     )
                     AppText(
                         text = "₹$changeDue",
-                        style = AppTheme.typography.priceLarge,
+                        style = AppTheme.typography.priceLarge.copy(fontSize = 24.sp),
                         color = colors.price,
                     )
                 }
@@ -1007,7 +1115,12 @@ private fun SaleCompletionHero(
             text = strings.nextCustomer,
             icon = AppIcons.ArrowRight,
             onClick = onDoneReset,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    alpha = ctaReveal.value
+                    translationY = (1f - ctaReveal.value) * 20f
+                },
         )
     }
 }

@@ -389,7 +389,8 @@ fun AddEditItemSheet(
                     .fillMaxWidth()
                     .appGlassSurface(
                         shape = CircleShape,
-                        fillColor = if (favorite) colors.primarySoft else colors.surface,
+                        fillColor = colors.surface,
+                        borderWidth = if (favorite) 1.dp else 0.5.dp,
                     )
                     .padding(horizontal = 18.dp, vertical = 14.dp),
             ) {

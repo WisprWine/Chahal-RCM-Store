@@ -71,10 +71,10 @@ fun ToBuyScreen(
             .padding(
                 start = 20.dp,
                 end = 20.dp,
-                top = topInsetPadding + 8.dp,
+                top = topInsetPadding + 14.dp,
                 bottom = bottomInsetPadding,
             ),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
         AppPrimaryButton(
             text = strings.snapToBuy,
@@ -186,8 +186,9 @@ private fun ToBuyLedgerRow(
             ) {
                 AppBadge(
                     text = entry.tag,
-                    color = if (urgent) colors.secondarySoft else colors.primarySoft,
+                    color = if (urgent) colors.secondarySoft else colors.surface,
                     textColor = if (urgent) colors.secondary else colors.inkMuted,
+                    glassBorder = !urgent,
                 )
                 AppText(
                     text = timeText,

@@ -79,6 +79,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -314,12 +315,13 @@ fun AppIconCircleButton(
                 .size(40.dp)
                 .appGlassSurface(
                     shape = CircleShape,
-                    fillColor = if (active) colors.primarySoft else colors.surfaceSubtle,
+                    fillColor = if (active) colors.primary else colors.surface,
+                    borderWidth = if (active) 0.dp else 0.5.dp,
                 ),
         ) {
             AppIcon(
                 imageVector = icon,
-                tint = if (active) colors.primary else colors.ink,
+                tint = if (active) colors.primaryInk else colors.ink,
                 size = 18.dp,
                 contentDescription = contentDescription,
             )
@@ -350,17 +352,60 @@ fun AppBadge(
     color: Color,
     textColor: Color,
     modifier: Modifier = Modifier,
+    glassBorder: Boolean = true,
 ) {
     Box(
         modifier = modifier
-            .clip(CircleShape)
-            .background(color)
+            .then(
+                if (glassBorder) {
+                    Modifier.appGlassSurface(shape = CircleShape, fillColor = color)
+                } else {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(color)
+                },
+            )
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
         AppText(
             text = text,
             style = AppTheme.typography.label.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
             color = textColor,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Vertical odometer roll for animated item counts, totals, and card quantity badges. */
+@Composable
+fun RollingCounterText(
+    count: Int,
+    modifier: Modifier = Modifier,
+    formatter: (Int) -> String = { it.toString() },
+    style: TextStyle = AppTheme.typography.priceTabular,
+    color: Color = AppTheme.colors.ink,
+) {
+    AnimatedContent(
+        targetState = count,
+        transitionSpec = {
+            val increasing = targetState >= initialState
+            (
+                slideInVertically(spring(dampingRatio = 0.84f, stiffness = 260f)) {
+                    if (increasing) it / 2 else -it / 2
+                } + fadeIn(tween(220))
+                ) togetherWith (
+                slideOutVertically(spring(dampingRatio = 0.88f, stiffness = 280f)) {
+                    if (increasing) -it / 2 else it / 2
+                } + fadeOut(tween(180))
+                )
+        },
+        label = "rollingCounter",
+        modifier = modifier,
+    ) { target ->
+        AppText(
+            text = formatter(target),
+            style = style,
+            color = color,
             maxLines = 1,
         )
     }
@@ -448,11 +493,8 @@ fun <T> GlidingSegmentedTabs(
                 .offset(x = segWidth * animatedIndex)
                 .width(segWidth)
                 .height(36.dp)
-                .appGlassSurface(
-                    shape = CircleShape,
-                    fillColor = if (colors.isDark) Color(0xFF0E0E12) else Color.White,
-                    borderWidth = 0.6.dp,
-                ),
+                .clip(CircleShape)
+                .background(colors.primary),
         )
         Row(modifier = Modifier.fillMaxSize()) {
             items.forEach { (key, label) ->
@@ -467,7 +509,7 @@ fun <T> GlidingSegmentedTabs(
                     AppText(
                         text = label,
                         style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (active) colors.ink else colors.inkMuted,
+                        color = if (active) colors.primaryInk else colors.inkMuted,
                         maxLines = 1,
                     )
                 }
@@ -553,16 +595,16 @@ class OneUiScrollCollapseState(
 }
 
 @Composable
-fun rememberOneUiCollapseState(collapseRangeDp: Dp = 96.dp): OneUiScrollCollapseState {
+fun rememberOneUiCollapseState(collapseRangeDp: Dp = 156.dp): OneUiScrollCollapseState {
     val maxPx = with(LocalDensity.current) { collapseRangeDp.toPx() }
     return remember(maxPx) { OneUiScrollCollapseState(maxPx) }
 }
 
 /**
  * Domchat OneUI Collapsing Centered Header:
- * - Centered Geist Serif title + optional clean subtitle
- * - Zero bottom fade at rest so top cards/controls are NEVER hidden before scrolling
- * - Smooth 1:1 scroll collapse into compact top bar with progressive optical gradient fade
+ * - Spacious 27% screen height expanded area matching Domchat Character/JAI Hub
+ * - Centered Geist Serif title with generous open breathing room above first content
+ * - Zero bottom fade at rest so unscrolled items/tabs stay 100% crisp
  */
 @Composable
 fun OneUiCollapsingScaffold(
@@ -575,16 +617,16 @@ fun OneUiCollapsingScaffold(
 ) {
     val colors = AppTheme.colors
     val density = LocalDensity.current
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
     val statusTopDp = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
-    val expandedHeightDp = if (subtitle.isNotBlank()) 164.dp else 142.dp
     val compactHeightDp = 56.dp
-    val totalTravelDp = expandedHeightDp - compactHeightDp
+    val expandedHeightDp = maxOf(screenHeightDp * 0.27f, compactHeightDp + 128.dp)
+    val totalTravelDp = (expandedHeightDp - compactHeightDp).coerceAtLeast(1.dp)
 
     val f = collapseState.fraction
     val currentHeightDp = expandedHeightDp - totalTravelDp * f
     val expandedAlpha = (1f - (f / 0.50f)).coerceIn(0f, 1f)
-    val collapsedAlpha = ((f - 0.62f) / 0.38f).coerceIn(0f, 1f)
-    // Critical fix: keep bottom optical fade invisible (0f) when at rest so unscrolled page controls stay 100% unobstructed!
+    val collapsedAlpha = ((f - 0.66f) / 0.34f).coerceIn(0f, 1f)
     val fadeGradientAlpha = ((f - 0.03f) / 0.28f).coerceIn(0f, 1f)
 
     Box(
@@ -592,10 +634,10 @@ fun OneUiCollapsingScaffold(
             .fillMaxSize()
             .nestedScroll(collapseState.nestedScrollConnection),
     ) {
-        // Scrollable screen body starts cleanly below the header box
-        content(statusTopDp + currentHeightDp + 10.dp)
+        // Scrollable screen body starts below Domchat-proportioned header with generous spacing
+        content(statusTopDp + currentHeightDp + 22.dp)
 
-        // Header solid/optical backdrop strictly for the header region itself + progressive bottom scroll fade
+        // Header optical backdrop & progressive top scroll fade (invisible at rest)
         if (fadeGradientAlpha > 0.01f) {
             Box(
                 modifier = Modifier
@@ -623,7 +665,7 @@ fun OneUiCollapsingScaffold(
             )
         }
 
-        // Expanded OneUI centered display block + compact top bar
+        // Expanded OneUI centered display block + pinned top actions bar
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -631,7 +673,8 @@ fun OneUiCollapsingScaffold(
                 .height(currentHeightDp)
                 .padding(horizontal = 22.dp),
         ) {
-            if (expandedAlpha > 0.01f) {
+            val titleAreaHeightDp = (currentHeightDp - compactHeightDp).coerceAtLeast(0.dp)
+            if (expandedAlpha > 0.01f && titleAreaHeightDp > 16.dp) {
                 AnimatedContent(
                     targetState = title to subtitle,
                     transitionSpec = {
@@ -639,34 +682,40 @@ fun OneUiCollapsingScaffold(
                             (fadeOut(tween(160)) + slideOutVertically(tween(160)) { -it / 5 })
                     },
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 12.dp)
+                        .fillMaxWidth()
+                        .padding(top = compactHeightDp)
+                        .height(titleAreaHeightDp)
                         .graphicsLayer {
                             alpha = expandedAlpha
-                            translationY = -20.dp.toPx() * f
+                            translationY = -16.dp.toPx() * f
                         },
                     label = "expandedHeaderTitle",
                 ) { (curTitle, curSub) ->
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        AppText(
-                            text = curTitle,
-                            style = AppTheme.typography.displayHero.copy(fontSize = 36.sp, lineHeight = 40.sp),
-                            color = colors.ink,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                        )
-                        if (curSub.isNotBlank()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             AppText(
-                                text = curSub,
-                                style = AppTheme.typography.body.copy(fontSize = 14.sp),
-                                color = colors.inkMuted,
+                                text = curTitle,
+                                style = AppTheme.typography.displayHero.copy(fontSize = 38.sp, lineHeight = 42.sp),
+                                color = colors.ink,
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
                             )
+                            if (curSub.isNotBlank()) {
+                                AppText(
+                                    text = curSub,
+                                    style = AppTheme.typography.body.copy(fontSize = 14.5.sp),
+                                    color = colors.inkMuted,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }

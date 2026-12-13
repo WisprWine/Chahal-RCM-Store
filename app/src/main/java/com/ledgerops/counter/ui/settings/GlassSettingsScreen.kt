@@ -72,8 +72,8 @@ fun GlassSettingsScreen(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
-            .padding(top = 14.dp, bottom = 136.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
+            .padding(top = 20.dp, bottom = 144.dp),
+        verticalArrangement = Arrangement.spacedBy(26.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

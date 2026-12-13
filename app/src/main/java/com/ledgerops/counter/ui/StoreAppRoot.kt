@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
@@ -93,6 +94,7 @@ import com.ledgerops.counter.core.designsystem.AppPrimaryButton
 import com.ledgerops.counter.core.designsystem.AppText
 import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
+import com.ledgerops.counter.core.designsystem.RollingCounterText
 import com.ledgerops.counter.core.designsystem.ThemePreference
 import com.ledgerops.counter.core.designsystem.directionalSlideTransform
 import com.ledgerops.counter.core.designsystem.rememberOneUiCollapseState
@@ -231,6 +233,12 @@ fun StoreAppRoot(viewModel: MainViewModel) {
             !showGlassPlayground &&
             !hasModalOverlay &&
             (state.basket.isNotEmpty() || flightController.hasActiveReverseBursts || flightController.pendingDrainRs > 0)
+
+        LaunchedEffect(dockVisible) {
+            if (!dockVisible) {
+                flightController.clearDockGeometry()
+            }
+        }
 
         // Bottom content clearance keeps grid items scrollable past floating glass bar (+ checkout capsule if active)
         val bottomInsetClearance = if (dockVisible) 182.dp else 112.dp
@@ -530,13 +538,14 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                         enter = slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(180)),
                         exit = slideOutVertically(tween(220)) { it / 2 } + fadeOut(tween(160)),
                     ) {
-                        val displayedTotal = (state.basketTotal - flightController.pendingFlyRs + flightController.pendingDrainRs)
+                        val rawDisplayedTotal = (state.basketTotal - flightController.pendingFlyRs + flightController.pendingDrainRs)
                             .coerceAtLeast(0)
-                        val itemCountLabel = if (state.basketCount == 1) {
-                            "1 ${strings.itemSingular}"
-                        } else {
-                            "${state.basketCount} ${strings.itemPlural}"
-                        }
+                        val displayedTotal by animateIntAsState(
+                            targetValue = rawDisplayedTotal,
+                            animationSpec = tween(durationMillis = if (flightController.hasActiveBursts) 16 else 260),
+                            label = "dockAmountAnimated",
+                        )
+                        val itemWord = if (state.basketCount == 1) strings.itemSingular else strings.itemPlural
                         val cfg = state.prefs.glassConfig
                         val islandTextShadow = remember(colors.isDark) {
                             TextShadow(
@@ -617,11 +626,24 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                         color = colors.price,
                                         modifier = flightController.modifierForAmountTarget(),
                                     )
-                                    AppText(
-                                        text = itemCountLabel,
-                                        style = AppTheme.typography.label.copy(shadow = islandTextShadow),
-                                        color = secondaryIslandText,
-                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        RollingCounterText(
+                                            count = state.basketCount,
+                                            style = AppTheme.typography.label.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                shadow = islandTextShadow,
+                                            ),
+                                            color = secondaryIslandText,
+                                        )
+                                        AppText(
+                                            text = itemWord,
+                                            style = AppTheme.typography.label.copy(shadow = islandTextShadow),
+                                            color = secondaryIslandText,
+                                        )
+                                    }
                                 }
 
                                 AppPrimaryButton(
