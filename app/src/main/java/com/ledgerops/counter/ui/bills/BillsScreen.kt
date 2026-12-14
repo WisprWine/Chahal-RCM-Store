@@ -1,13 +1,5 @@
 package com.ledgerops.counter.ui.bills
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,24 +10,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledgerops.counter.core.database.HeldBasketEntity
 import com.ledgerops.counter.core.database.PaymentMethod
+import com.ledgerops.counter.core.database.SaleEntity
 import com.ledgerops.counter.core.database.SaleLineSnapshot
 import com.ledgerops.counter.core.designsystem.AppBadge
 import com.ledgerops.counter.core.designsystem.AppIcon
@@ -44,11 +32,13 @@ import com.ledgerops.counter.core.designsystem.AppPressScaleBox
 import com.ledgerops.counter.core.designsystem.AppPrimaryButton
 import com.ledgerops.counter.core.designsystem.AppSettingsDivider
 import com.ledgerops.counter.core.designsystem.AppSettingsGroup
+import com.ledgerops.counter.core.designsystem.AppSheetHeader
+import com.ledgerops.counter.core.designsystem.AppSheetOverlay
 import com.ledgerops.counter.core.designsystem.AppText
 import com.ledgerops.counter.core.designsystem.AppTheme
-import com.ledgerops.counter.core.designsystem.RollingCounterText
-import com.ledgerops.counter.core.designsystem.appGlassSurface
+import com.ledgerops.counter.ui.ActiveSheet
 import com.ledgerops.counter.ui.StoreUiState
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.serialization.json.Json
 import java.text.DateFormat
 import java.util.Date
@@ -60,7 +50,8 @@ fun BillsScreen(
     topInsetPadding: Dp,
     bottomInsetPadding: Dp,
     state: StoreUiState,
-    onResumeHeld: (HeldBasketEntity) -> Unit,
+    onOpenHeldDetail: (HeldBasketEntity) -> Unit,
+    onOpenSaleDetail: (SaleEntity) -> Unit,
     onScrollBackwardChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -83,10 +74,10 @@ fun BillsScreen(
                 top = topInsetPadding + 14.dp,
                 bottom = bottomInsetPadding,
             ),
-        verticalArrangement = Arrangement.spacedBy(28.dp),
+        verticalArrangement = Arrangement.spacedBy(26.dp),
     ) {
-        // On Hold Group
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // On Hold (compact calm summary rows -> tap for detail + Resume)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -94,15 +85,8 @@ fun BillsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom,
             ) {
-                AppText(
-                    text = strings.parkedBaskets,
-                    style = AppTheme.typography.title.copy(fontSize = 20.sp),
-                )
-                AppText(
-                    text = "${state.heldBaskets.size}",
-                    style = AppTheme.typography.mono,
-                    color = colors.inkMuted,
-                )
+                AppText(text = strings.parkedBaskets, style = AppTheme.typography.title.copy(fontSize = 19.sp))
+                AppText(text = "${state.heldBaskets.size}", style = AppTheme.typography.mono, color = colors.inkMuted)
             }
 
             if (state.heldBaskets.isEmpty()) {
@@ -110,102 +94,59 @@ fun BillsScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 26.dp),
+                            .padding(horizontal = 20.dp, vertical = 24.dp),
                     ) {
-                        AppText(
-                            text = strings.noParkedBaskets,
-                            style = AppTheme.typography.body,
-                            color = colors.inkMuted,
-                        )
+                        AppText(text = strings.noParkedBaskets, style = AppTheme.typography.body, color = colors.inkMuted)
                     }
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    state.heldBaskets.forEach { held ->
-                        val parsedLines = remember(held.linesJson) {
-                            runCatching {
-                                BillJson.decodeFromString<List<SaleLineSnapshot>>(held.linesJson)
-                            }.getOrDefault(emptyList())
-                        }
+                AppSettingsGroup {
+                    state.heldBaskets.forEachIndexed { idx, held ->
                         val timeText = remember(held.createdAt) {
                             DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(held.createdAt))
                         }
-                        Column(
+                        AppPressScaleBox(
+                            onClick = { onOpenHeldDetail(held) },
+                            scaleOnPress = 0.985f,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .appGlassSurface(shape = RoundedCornerShape(20.dp))
-                                .padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                .padding(horizontal = 18.dp, vertical = 16.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    AppText(
+                                        text = "${held.itemCount} ${if (held.itemCount == 1) strings.itemSingular else strings.itemPlural}",
+                                        style = AppTheme.typography.bodyBold,
+                                    )
+                                    AppText(text = "Parked · $timeText", style = AppTheme.typography.label, color = colors.inkMuted)
+                                }
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    AppBadge(
-                                        text = "${held.itemCount} ${if (held.itemCount == 1) strings.itemSingular else strings.itemPlural}",
-                                        color = colors.secondarySoft,
-                                        textColor = colors.secondary,
+                                    AppText(
+                                        text = "₹${held.totalAmount}",
+                                        style = AppTheme.typography.priceCard,
+                                        color = colors.price,
                                     )
-                                    AppText(text = timeText, style = AppTheme.typography.label, color = colors.inkMuted)
-                                }
-                                AppText(
-                                    text = "₹${held.totalAmount}",
-                                    style = AppTheme.typography.priceLarge.copy(fontSize = 22.sp),
-                                    color = colors.price,
-                                )
-                            }
-
-                            if (parsedLines.isNotEmpty()) {
-                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    parsedLines.take(4).forEach { line ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                        ) {
-                                            AppText(
-                                                text = "${line.qty} × ${line.label}",
-                                                style = AppTheme.typography.label,
-                                                color = colors.inkMuted,
-                                                modifier = Modifier.weight(1f),
-                                                maxLines = 1,
-                                            )
-                                            AppText(
-                                                text = "₹${line.unitPrice * line.qty}",
-                                                style = AppTheme.typography.label,
-                                                color = colors.ink,
-                                            )
-                                        }
-                                    }
-                                    if (parsedLines.size > 4) {
-                                        AppText(
-                                            text = "+${parsedLines.size - 4} more items",
-                                            style = AppTheme.typography.label,
-                                            color = colors.inkSubtle,
-                                        )
-                                    }
+                                    AppIcon(imageVector = AppIcons.ChevronRight, tint = colors.inkSubtle, size = 15.dp)
                                 }
                             }
-
-                            AppPrimaryButton(
-                                text = strings.loadIntoCounter,
-                                icon = AppIcons.ArrowRight,
-                                onClick = { onResumeHeld(held) },
-                                height = 46.dp,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                        }
+                        if (idx < state.heldBaskets.lastIndex) {
+                            AppSettingsDivider()
                         }
                     }
                 }
             }
         }
 
-        // Recent Bills Group
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Recent Bills (compact clean ledger rows -> tap to open full Receipt popover)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -213,15 +154,8 @@ fun BillsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom,
             ) {
-                AppText(
-                    text = strings.recentCounterBills,
-                    style = AppTheme.typography.title.copy(fontSize = 20.sp),
-                )
-                RollingCounterText(
-                    count = state.recentSales.size,
-                    style = AppTheme.typography.mono,
-                    color = colors.inkMuted,
-                )
+                AppText(text = strings.recentCounterBills, style = AppTheme.typography.title.copy(fontSize = 19.sp))
+                AppText(text = "${state.recentSales.size}", style = AppTheme.typography.mono, color = colors.inkMuted)
             }
 
             if (state.recentSales.isEmpty()) {
@@ -229,29 +163,14 @@ fun BillsScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 26.dp),
+                            .padding(horizontal = 20.dp, vertical = 24.dp),
                     ) {
-                        AppText(
-                            text = "No completed counter bills yet.",
-                            style = AppTheme.typography.body,
-                            color = colors.inkMuted,
-                        )
+                        AppText(text = "No completed counter bills yet.", style = AppTheme.typography.body, color = colors.inkMuted)
                     }
                 }
             } else {
-                var expandedSaleId by remember { mutableStateOf<String?>(null) }
                 AppSettingsGroup {
                     state.recentSales.forEachIndexed { idx, sale ->
-                        val expanded = expandedSaleId == sale.id
-                        val chevronDeg by animateFloatAsState(
-                            targetValue = if (expanded) 180f else 0f,
-                            animationSpec = spring(0.82f, 400f),
-                            label = "billChevron",
-                        )
-                        val saleLines = remember(sale.linesJson) {
-                            runCatching { BillJson.decodeFromString<List<SaleLineSnapshot>>(sale.linesJson) }
-                                .getOrDefault(emptyList())
-                        }
                         val timeText = remember(sale.createdAt) {
                             DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(sale.createdAt))
                         }
@@ -260,113 +179,46 @@ fun BillsScreen(
                             PaymentMethod.UPI -> strings.payUpi
                             PaymentMethod.TAB -> strings.payTab
                         }
-                        val payColor = when (sale.paymentMethod) {
-                            PaymentMethod.CASH -> colors.priceSoft
-                            PaymentMethod.UPI -> colors.surface
-                            PaymentMethod.TAB -> colors.secondarySoft
-                        }
-                        val payTextColor = when (sale.paymentMethod) {
-                            PaymentMethod.CASH -> colors.price
-                            PaymentMethod.UPI -> colors.ink
-                            PaymentMethod.TAB -> colors.secondary
-                        }
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            AppPressScaleBox(
-                                onClick = { expandedSaleId = if (expanded) null else sale.id },
-                                scaleOnPress = 0.985f,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 18.dp, vertical = 18.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .padding(end = 12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp),
-                                    ) {
-                                        AppText(
-                                            text = sale.summaryText,
-                                            style = AppTheme.typography.bodyBold,
-                                            maxLines = 2,
-                                        )
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            AppBadge(text = payLabel, color = payColor, textColor = payTextColor)
-                                            AppText(
-                                                text = "$timeText · ${sale.deviceLabel}",
-                                                style = AppTheme.typography.label,
-                                                color = colors.inkMuted,
-                                            )
-                                        }
-                                    }
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        AppText(
-                                            text = "₹${sale.totalAmount}",
-                                            style = AppTheme.typography.priceCard,
-                                            color = colors.price,
-                                        )
-                                        AppIcon(
-                                            imageVector = AppIcons.ChevronDown,
-                                            tint = colors.inkMuted,
-                                            size = 15.dp,
-                                            modifier = Modifier.graphicsLayer { rotationZ = chevronDeg },
-                                        )
-                                    }
-                                }
-                            }
-
-                            AnimatedVisibility(
-                                visible = expanded && saleLines.isNotEmpty(),
-                                enter = expandVertically(spring(0.84f, 360f)) + fadeIn(tween(180)),
-                                exit = shrinkVertically(tween(160)) + fadeOut(tween(120)),
+                        AppPressScaleBox(
+                            onClick = { onOpenSaleDetail(sale) },
+                            scaleOnPress = 0.985f,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 18.dp, end = 18.dp, bottom = 16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                                        .weight(1f)
+                                        .padding(end = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
                                 ) {
-                                    AppSettingsDivider(horizontalInset = 0.dp)
-                                    Spacer(Modifier.height(2.dp))
-                                    saleLines.forEach { line ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            AppText(
-                                                text = "${line.label}  ×${line.qty}",
-                                                style = AppTheme.typography.label,
-                                                color = colors.inkMuted,
-                                                maxLines = 1,
-                                                modifier = Modifier.weight(1f).padding(end = 10.dp),
-                                            )
-                                            AppText(
-                                                text = "₹${line.unitPrice * line.qty}",
-                                                style = AppTheme.typography.priceTabular,
-                                                color = colors.ink,
-                                            )
-                                        }
-                                    }
-                                    if (sale.paymentMethod == PaymentMethod.CASH && sale.changeReturned > 0) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                        ) {
-                                            AppText(text = "Change returned", style = AppTheme.typography.label, color = colors.price)
-                                            AppText(text = "₹${sale.changeReturned}", style = AppTheme.typography.label, color = colors.price)
-                                        }
-                                    }
+                                    AppText(
+                                        text = sale.summaryText,
+                                        style = AppTheme.typography.bodyBold,
+                                        maxLines = 1,
+                                    )
+                                    AppText(
+                                        text = "$payLabel · $timeText",
+                                        style = AppTheme.typography.label,
+                                        color = colors.inkMuted,
+                                        maxLines = 1,
+                                    )
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    AppText(
+                                        text = "₹${sale.totalAmount}",
+                                        style = AppTheme.typography.priceCard,
+                                        color = colors.price,
+                                    )
+                                    AppIcon(imageVector = AppIcons.ChevronRight, tint = colors.inkSubtle, size = 15.dp)
                                 }
                             }
                         }
@@ -379,5 +231,185 @@ fun BillsScreen(
         }
 
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+fun HeldBasketDetailSheet(
+    sheet: ActiveSheet.HeldBasketDetail?,
+    onResumeHeld: (HeldBasketEntity) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AppSheetOverlay(visible = sheet != null, onDismiss = onDismiss) {
+        val held = sheet?.held ?: return@AppSheetOverlay
+        val colors = AppTheme.colors
+        val strings = AppTheme.strings
+        val lines = remember(held.linesJson) {
+            runCatching { BillJson.decodeFromString<List<SaleLineSnapshot>>(held.linesJson) }
+                .getOrDefault(emptyList())
+        }
+        val timeText = remember(held.createdAt) {
+            DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(held.createdAt))
+        }
+
+        AppSheetHeader(
+            title = "${held.itemCount} ${if (held.itemCount == 1) strings.itemSingular else strings.itemPlural}",
+            subtitle = "Parked at $timeText",
+            closeLabel = strings.close,
+            onClose = onDismiss,
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            if (lines.isNotEmpty()) {
+                AppSettingsGroup {
+                    lines.forEachIndexed { idx, line ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppText(
+                                text = "${line.label} × ${line.qty}",
+                                style = AppTheme.typography.bodyBold,
+                                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                                maxLines = 1,
+                            )
+                            AppText(
+                                text = "₹${line.unitPrice * line.qty}",
+                                style = AppTheme.typography.priceTabular,
+                                color = colors.price,
+                            )
+                        }
+                        if (idx < lines.lastIndex) {
+                            AppSettingsDivider()
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppText(text = strings.total, style = AppTheme.typography.body, color = colors.inkMuted)
+                AppText(
+                    text = "₹${held.totalAmount}",
+                    style = AppTheme.typography.kpiHero.copy(fontSize = 30.sp),
+                    color = colors.price,
+                )
+            }
+
+            AppPrimaryButton(
+                text = strings.loadIntoCounter,
+                icon = AppIcons.ArrowRight,
+                onClick = { onResumeHeld(held) },
+                height = 54.dp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+fun SaleDetailSheet(
+    sheet: ActiveSheet.SaleDetail?,
+    onDismiss: () -> Unit,
+) {
+    AppSheetOverlay(visible = sheet != null, onDismiss = onDismiss) {
+        val sale = sheet?.sale ?: return@AppSheetOverlay
+        val colors = AppTheme.colors
+        val strings = AppTheme.strings
+        val lines = remember(sale.linesJson) {
+            runCatching { BillJson.decodeFromString<List<SaleLineSnapshot>>(sale.linesJson) }
+                .getOrDefault(emptyList())
+        }
+        val timeText = remember(sale.createdAt) {
+            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(sale.createdAt))
+        }
+        val payLabel = when (sale.paymentMethod) {
+            PaymentMethod.CASH -> strings.payCash
+            PaymentMethod.UPI -> strings.payUpi
+            PaymentMethod.TAB -> strings.payTab
+        }
+
+        AppSheetHeader(
+            title = "Receipt · ₹${sale.totalAmount}",
+            subtitle = "$timeText · ${sale.deviceLabel}",
+            closeLabel = strings.close,
+            onClose = onDismiss,
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppBadge(
+                    text = payLabel.uppercase(),
+                    color = if (colors.isDark) Color.Black else colors.surfaceSubtle,
+                    textColor = colors.price,
+                    glassBorder = true,
+                )
+            }
+
+            if (lines.isNotEmpty()) {
+                AppSettingsGroup {
+                    lines.forEachIndexed { idx, line ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                AppText(text = line.label, style = AppTheme.typography.bodyBold, maxLines = 1)
+                                AppText(
+                                    text = "₹${line.unitPrice} × ${line.qty}",
+                                    style = AppTheme.typography.label,
+                                    color = colors.inkMuted,
+                                )
+                            }
+                            AppText(
+                                text = "₹${line.unitPrice * line.qty}",
+                                style = AppTheme.typography.priceTabular,
+                                color = colors.ink,
+                            )
+                        }
+                        if (idx < lines.lastIndex) {
+                            AppSettingsDivider()
+                        }
+                    }
+                }
+            }
+
+            if (sale.paymentMethod == PaymentMethod.CASH && sale.cashReceived > 0) {
+                AppSettingsGroup {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        AppText(text = "Cash received", style = AppTheme.typography.body, color = colors.inkMuted)
+                        AppText(text = "₹${sale.cashReceived}", style = AppTheme.typography.priceTabular)
+                    }
+                    if (sale.changeReturned > 0) {
+                        AppSettingsDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            AppText(text = strings.changeToReturn, style = AppTheme.typography.body, color = colors.price)
+                            AppText(text = "₹${sale.changeReturned}", style = AppTheme.typography.priceTabular, color = colors.price)
+                        }
+                    }
+                }
+            }
+        }
     }
 }

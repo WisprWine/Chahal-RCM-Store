@@ -100,9 +100,7 @@ import com.ledgerops.counter.core.designsystem.OneUiCollapsingScaffold
 import com.ledgerops.counter.core.designsystem.ParticleStreamOverlay
 import com.ledgerops.counter.core.designsystem.AppBadge
 import com.ledgerops.counter.core.designsystem.AppIcon
-import com.ledgerops.counter.core.designsystem.AppBadge
 import com.ledgerops.counter.core.designsystem.AppIconCircleButton
-import com.ledgerops.counter.core.designsystem.AppBadge
 import com.ledgerops.counter.core.designsystem.AppIcons
 import com.ledgerops.counter.core.designsystem.AppPressScaleBox
 import com.ledgerops.counter.core.designsystem.AppPrimaryButton
@@ -119,7 +117,8 @@ import com.ledgerops.counter.core.designsystem.appGlassSurface
 import com.ledgerops.counter.core.media.CameraCaptureSheet
 import com.ledgerops.counter.core.security.OwnerLockManager
 import com.ledgerops.counter.ui.bills.BillsScreen
-import com.ledgerops.counter.ui.counter.BarcodeScannerSheet
+import com.ledgerops.counter.ui.bills.HeldBasketDetailSheet
+import com.ledgerops.counter.ui.bills.SaleDetailSheet
 import com.ledgerops.counter.ui.counter.CheckoutSheet
 import com.ledgerops.counter.ui.counter.CounterScreen
 import com.ledgerops.counter.ui.counter.LooseWeightSheet
@@ -128,12 +127,15 @@ import com.ledgerops.counter.ui.counter.VariantPickerSheet
 import com.ledgerops.counter.ui.owner.AddEditItemSheet
 import com.ledgerops.counter.ui.owner.AddLedgerPartySheet
 import com.ledgerops.counter.ui.owner.LedgerAdjustSheet
+import com.ledgerops.counter.ui.owner.ManageShelvesSheet
 import com.ledgerops.counter.ui.owner.OwnerVaultScreen
+import com.ledgerops.counter.ui.owner.ReturnDetailSheet
 import com.ledgerops.counter.ui.owner.SnapReturnSheet
 import com.ledgerops.counter.ui.onboarding.OnboardingScreen
 import com.ledgerops.counter.ui.onboarding.StartupSplashOverlay
-import com.ledgerops.counter.ui.settings.GlassSettingsScreen
+import com.ledgerops.counter.ui.settings.UnifiedSettingsScreen
 import com.ledgerops.counter.ui.tobuy.SnapToBuySheet
+import com.ledgerops.counter.ui.tobuy.ToBuyDetailSheet
 import com.ledgerops.counter.ui.tobuy.ToBuyScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -191,8 +193,12 @@ fun StoreAppRoot(viewModel: MainViewModel) {
             }
         }
 
-        val showGlassPlayground = state.activeSheet is ActiveSheet.GlassSettings
-        val hasModalOverlay = (state.activeSheet != null && !showGlassPlayground) || cameraTarget != null
+        val showSettings = state.activeSheet is ActiveSheet.Settings
+        var inGlassSubpage by remember { mutableStateOf(false) }
+        LaunchedEffect(showSettings) {
+            if (!showSettings) inGlassSubpage = false
+        }
+        val hasModalOverlay = (state.activeSheet != null && !showSettings) || cameraTarget != null
         val contentScale by animateFloatAsState(
             targetValue = if (hasModalOverlay) 0.945f else 1f,
             animationSpec = tween(260),
@@ -207,11 +213,10 @@ fun StoreAppRoot(viewModel: MainViewModel) {
         val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
         NavigationBackHandler(
             state = backState,
-            isBackEnabled = showGlassPlayground || state.displayMenuOpen || (!hasModalOverlay && state.activeTab != MainTab.COUNTER),
+            isBackEnabled = showSettings || (!hasModalOverlay && state.activeTab != MainTab.COUNTER),
             onBackCompleted = {
                 when {
-                    showGlassPlayground -> viewModel.dismissSheet()
-                    state.displayMenuOpen -> viewModel.toggleDisplayMenu(false)
+                    showSettings -> viewModel.dismissSheet()
                     state.activeTab != MainTab.COUNTER -> viewModel.selectTab(MainTab.COUNTER)
                 }
             },
@@ -277,7 +282,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
         }
 
         val dockVisible = state.activeTab == MainTab.COUNTER &&
-            !showGlassPlayground &&
+            !showSettings &&
             !hasModalOverlay &&
             (state.basket.isNotEmpty() || flightController.hasActiveReverseBursts || flightController.pendingDrainRs > 0)
 
@@ -358,28 +363,13 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                 )
                             }
 
-                            // Temporary Top Bar button for live Liquid Glass Playground tuning
                             AppIconCircleButton(
-                                icon = AppIcons.Droplet,
-                                contentDescription = strings.glassTitle,
-                                active = showGlassPlayground,
+                                icon = AppIcons.Settings,
+                                contentDescription = "Settings",
+                                active = showSettings,
                                 onClick = {
                                     feedback.tap()
-                                    if (showGlassPlayground) {
-                                        viewModel.dismissSheet()
-                                    } else {
-                                        viewModel.openGlassSettings()
-                                    }
-                                },
-                            )
-
-                            AppIconCircleButton(
-                                icon = AppIcons.Sliders,
-                                contentDescription = strings.displayPrefs,
-                                active = state.displayMenuOpen,
-                                onClick = {
-                                    feedback.tap()
-                                    viewModel.toggleDisplayMenu()
+                                    viewModel.openSettings()
                                 },
                             )
                         },
@@ -434,10 +424,6 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                         feedback.tap()
                                         viewModel.openUnlistedSheet()
                                     },
-                                    onOpenBarcodeScanner = {
-                                        feedback.tap()
-                                        viewModel.openBarcodeScanner(forItemEditor = false)
-                                    },
                                 )
 
                                 MainTab.TO_BUY -> ToBuyScreen(
@@ -453,6 +439,10 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                         feedback.tap()
                                         viewModel.openSnapToBuy()
                                     },
+                                    onOpenDetail = { entry ->
+                                        feedback.tap()
+                                        viewModel.openToBuyDetail(entry)
+                                    },
                                     onToggleBought = { item ->
                                         if (!item.bought) feedback.confirm() else feedback.tap()
                                         viewModel.toggleToBuyBought(item)
@@ -464,10 +454,13 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                     bottomInsetPadding = bottomInsetClearance,
                                     state = state,
                                     onScrollBackwardChange = { tabScrolledMap[MainTab.BILLS] = it },
-                                    onResumeHeld = { held ->
-                                        feedback.confirm()
-                                        flightController.clearImmediate()
-                                        viewModel.resumeHeldBasket(held)
+                                    onOpenHeldDetail = { held ->
+                                        feedback.tap()
+                                        viewModel.openHeldBasketDetail(held)
+                                    },
+                                    onOpenSaleDetail = { sale ->
+                                        feedback.tap()
+                                        viewModel.openSaleDetail(sale)
                                     },
                                 )
 
@@ -509,9 +502,9 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                         feedback.tap()
                                         viewModel.openSnapReturn()
                                     },
-                                    onToggleReturnCredited = { ret ->
-                                        if (!ret.credited) feedback.confirm() else feedback.tap()
-                                        viewModel.toggleReturnCredited(ret)
+                                    onOpenReturnDetail = { ret ->
+                                        feedback.tap()
+                                        viewModel.openReturnDetail(ret)
                                     },
                                     onOpenAddCreditor = {
                                         feedback.tap()
@@ -529,45 +522,9 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                         feedback.tap()
                                         viewModel.openAddEditItem(iw)
                                     },
-                                    onAddShelf = { name ->
-                                        feedback.confirm()
-                                        viewModel.addShelf(name)
-                                    },
-                                    onMoveShelf = { idx, delta ->
+                                    onOpenManageShelves = {
                                         feedback.tap()
-                                        viewModel.moveShelf(idx, delta)
-                                    },
-                                    onSetTheme = {
-                                        feedback.tap()
-                                        viewModel.setTheme(it)
-                                    },
-                                    onSetLanguage = {
-                                        feedback.tap()
-                                        viewModel.setLanguage(it)
-                                    },
-                                    onSetSound = {
-                                        feedback.tap()
-                                        viewModel.setSoundEnabled(it)
-                                    },
-                                    onOpenGlassSettings = {
-                                        feedback.tap()
-                                        viewModel.openGlassSettings()
-                                    },
-                                    onPopulateMockData = {
-                                        feedback.confirm()
-                                        viewModel.populateMockData()
-                                    },
-                                    onChangePin = {
-                                        feedback.confirm()
-                                        viewModel.updateOwnerPin(it)
-                                    },
-                                    onSaveSyncConfig = { code, url, key ->
-                                        feedback.confirm()
-                                        viewModel.updateSyncConfig(code, url, key)
-                                    },
-                                    onSyncNow = {
-                                        feedback.tap()
-                                        viewModel.syncNow()
+                                        viewModel.openManageShelves()
                                     },
                                 )
                                         }
@@ -577,22 +534,50 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                         }
                     }
 
-                    // Full-screen Liquid Glass Settings Overlay (kept inside layerBackdrop so live bar below refracts it!)
+                    // Full-screen Unified Settings Overlay with sub-pages (kept inside layerBackdrop so Appearance -> Liquid Glass refracts live!)
                     AnimatedVisibility(
-                        visible = showGlassPlayground,
-                        enter = slideInVertically(spring(0.86f, 360f)) { it / 8 } + fadeIn(tween(200)),
-                        exit = slideOutVertically(tween(220)) { it / 8 } + fadeOut(tween(160)),
+                        visible = showSettings,
+                        enter = slideInVertically(spring(0.86f, 360f)) { it / 10 } + fadeIn(tween(200)),
+                        exit = slideOutVertically(tween(220)) { it / 10 } + fadeOut(tween(160)),
                     ) {
-                        GlassSettingsScreen(
-                            config = state.prefs.glassConfig,
-                            themePreference = state.prefs.theme,
-                            onUpdateConfig = viewModel::updateGlassConfig,
-                            onResetConfig = viewModel::resetGlassConfig,
-                            onSetTheme = viewModel::setTheme,
+                        UnifiedSettingsScreen(
+                            state = state,
+                            onSetTheme = {
+                                feedback.tap()
+                                viewModel.setTheme(it)
+                            },
+                            onSetLanguage = {
+                                feedback.tap()
+                                viewModel.setLanguage(it)
+                            },
+                            onSetSound = viewModel::setSoundEnabled,
+                            onUpdateGlassConfig = viewModel::updateGlassConfig,
+                            onResetGlassConfig = viewModel::resetGlassConfig,
+                            onAddShelf = {
+                                feedback.confirm()
+                                viewModel.addShelf(it)
+                            },
+                            onMoveShelf = { idx, delta ->
+                                feedback.tap()
+                                viewModel.moveShelf(idx, delta)
+                            },
                             onPopulateMockData = {
                                 feedback.confirm()
                                 viewModel.populateMockData()
                             },
+                            onSwitchLocalRole = {
+                                feedback.tap()
+                                viewModel.switchLocalRole(it)
+                            },
+                            onSwitchAccount = {
+                                feedback.tap()
+                                viewModel.openOnboarding()
+                            },
+                            onSignOut = {
+                                feedback.undo()
+                                viewModel.signOut()
+                            },
+                            onInGlassSubpageChange = { inGlassSubpage = it },
                             onClose = viewModel::dismissSheet,
                         )
                     }
@@ -770,56 +755,62 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                         }
                     }
 
-                    LiquidBottomTabs(
-                        selectedTabIndex = { selectedIndex },
-                        onTabSelected = { idx ->
-                            val picked = visibleTabs.getOrNull(idx) ?: return@LiquidBottomTabs
-                            if (picked != state.activeTab) {
-                                feedback.tap()
-                                viewModel.selectTab(picked)
-                            }
-                        },
-                        backdrop = layerBackdrop,
-                        tabsCount = navItems.size,
-                        isDark = colors.isDark,
-                        activeTint = colors.ink,
-                        config = state.prefs.glassConfig,
-                        modifier = Modifier.fillMaxWidth(),
-                        height = 62.dp,
+                    AnimatedVisibility(
+                        visible = !showSettings || inGlassSubpage,
+                        enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 3 },
+                        exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { it / 3 },
                     ) {
-                        navItems.forEach { (tab, label, icon) ->
-                            val selected = state.activeTab == tab
-                            val pendingToBuy = if (tab == MainTab.TO_BUY) state.toBuyNotes.count { !it.bought } else 0
-                            val heldBills = if (tab == MainTab.BILLS) state.heldBaskets.size else 0
-                            val badge = pendingToBuy + heldBills
-
-                            LiquidBottomTab {
-                                Box {
-                                    AppIcon(
-                                        imageVector = icon,
-                                        tint = navInactiveTint,
-                                        size = 19.dp,
-                                    )
-                                    if (badge > 0) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .offset(x = 6.dp, y = (-3).dp)
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(colors.secondary),
-                                        )
-                                    }
+                        LiquidBottomTabs(
+                            selectedTabIndex = { selectedIndex },
+                            onTabSelected = { idx ->
+                                val picked = visibleTabs.getOrNull(idx) ?: return@LiquidBottomTabs
+                                if (picked != state.activeTab) {
+                                    feedback.tap()
+                                    viewModel.selectTab(picked)
                                 }
-                                AppText(
-                                    text = label,
-                                    style = AppTheme.typography.tab.copy(
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                        shadow = navTextShadow,
-                                    ),
-                                    color = navInactiveTint,
-                                    maxLines = 1,
-                                )
+                            },
+                            backdrop = layerBackdrop,
+                            tabsCount = navItems.size,
+                            isDark = colors.isDark,
+                            activeTint = colors.ink,
+                            config = state.prefs.glassConfig,
+                            modifier = Modifier.fillMaxWidth(),
+                            height = 62.dp,
+                        ) {
+                            navItems.forEach { (tab, label, icon) ->
+                                val selected = state.activeTab == tab
+                                val pendingToBuy = if (tab == MainTab.TO_BUY) state.toBuyNotes.count { !it.bought } else 0
+                                val heldBills = if (tab == MainTab.BILLS) state.heldBaskets.size else 0
+                                val badge = pendingToBuy + heldBills
+
+                                LiquidBottomTab {
+                                    Box {
+                                        AppIcon(
+                                            imageVector = icon,
+                                            tint = navInactiveTint,
+                                            size = 19.dp,
+                                        )
+                                        if (badge > 0) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .offset(x = 6.dp, y = (-3).dp)
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(colors.secondary),
+                                            )
+                                        }
+                                    }
+                                    AppText(
+                                        text = label,
+                                        style = AppTheme.typography.tab.copy(
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            shadow = navTextShadow,
+                                        ),
+                                        color = navInactiveTint,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
                     }
@@ -831,153 +822,6 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     isDark = colors.isDark,
                     modifier = Modifier.fillMaxSize(),
                 )
-
-                // Display Popover (Auto/Light/Dark + English/Punjabi + Quick Demo Data)
-                AnimatedVisibility(
-                    visible = state.displayMenuOpen,
-                    enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = spring(0.85f, 420f)) + slideInVertically(tween(200)) { -it / 10 },
-                    exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.95f, animationSpec = tween(140)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { viewModel.toggleDisplayMenu(false) },
-                            ),
-                    ) {
-                        val popShape = RoundedCornerShape(20.dp)
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .statusBarsPadding()
-                                .padding(top = 60.dp, end = 22.dp)
-                                .width(260.dp)
-                                .appGlassSurface(shape = popShape, elevated = true)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = {},
-                                )
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            AppText(
-                                text = strings.displayPrefs.uppercase(),
-                                style = AppTheme.typography.label.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
-                                color = colors.inkMuted,
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
-                                    AppText(
-                                        text = state.prefs.account.displayName.ifBlank {
-                                            if (state.isAdmin) "Store Admin" else "Counter Staff"
-                                        },
-                                        style = AppTheme.typography.bodyBold,
-                                        maxLines = 1,
-                                    )
-                                    AppText(
-                                        text = state.prefs.account.email.ifBlank { state.prefs.storeCode },
-                                        style = AppTheme.typography.label,
-                                        color = colors.inkMuted,
-                                        maxLines = 1,
-                                    )
-                                }
-                                AppBadge(
-                                    text = if (state.isAdmin) "ADMIN" else "STAFF",
-                                    color = if (state.isAdmin) colors.priceSoft else colors.surface,
-                                    textColor = if (state.isAdmin) colors.price else colors.inkMuted,
-                                )
-                            }
-                            if (state.prefs.account.isOfflineLocal) {
-                                GlidingSegmentedTabs(
-                                    items = listOf(
-                                        UserRole.ADMIN to "Admin",
-                                        UserRole.STAFF to "Staff",
-                                    ),
-                                    selected = state.prefs.account.role,
-                                    onSelect = { role ->
-                                        feedback.tap()
-                                        viewModel.switchLocalRole(role)
-                                    },
-                                )
-                            }
-                            AppSettingsDivider(horizontalInset = 0.dp)
-                            GlidingSegmentedTabs(
-                                items = listOf(
-                                    ThemePreference.SYSTEM to strings.themeSystem,
-                                    ThemePreference.LIGHT to strings.themeLight,
-                                    ThemePreference.DARK to strings.themeDark,
-                                ),
-                                selected = state.prefs.theme,
-                                onSelect = { pref ->
-                                    feedback.tap()
-                                    viewModel.setTheme(pref)
-                                },
-                            )
-                            GlidingSegmentedTabs(
-                                items = listOf(
-                                    AppLanguage.EN to strings.langEnglish,
-                                    AppLanguage.PA to strings.langPunjabi,
-                                ),
-                                selected = state.prefs.language,
-                                onSelect = { lang ->
-                                    feedback.tap()
-                                    viewModel.setLanguage(lang)
-                                },
-                            )
-                            AppSettingsDivider(horizontalInset = 0.dp)
-                            AppPressScaleBox(
-                                onClick = {
-                                    feedback.confirm()
-                                    viewModel.toggleDisplayMenu(false)
-                                    viewModel.populateMockData()
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    AppText(
-                                        text = "Load Mock Store Data",
-                                        style = AppTheme.typography.bodyBold,
-                                    )
-                                    AppIcon(imageVector = AppIcons.Plus, tint = colors.inkMuted, size = 16.dp)
-                                }
-                            }
-                            AppPressScaleBox(
-                                onClick = {
-                                    feedback.tap()
-                                    viewModel.openOnboarding()
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    AppText(
-                                        text = if (state.prefs.account.isOfflineLocal) "Account & Welcome" else "Switch Account",
-                                        style = AppTheme.typography.bodyBold,
-                                    )
-                                    AppIcon(imageVector = AppIcons.ArrowRight, tint = colors.inkMuted, size = 15.dp)
-                                }
-                            }
-                        }
-                    }
-                }
             }
 
             // Dynamic-Island style floating glass toast pill
@@ -1080,16 +924,6 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                 onDismiss = viewModel::dismissSheet,
             )
 
-            BarcodeScannerSheet(
-                visible = state.activeSheet is ActiveSheet.BarcodeScanner,
-                onBarcodeDetected = { code ->
-                    feedback.confirm()
-                    val forEditor = (state.activeSheet as? ActiveSheet.BarcodeScanner)?.forItemEditor == true
-                    viewModel.onBarcodeDetected(code, forEditor)
-                },
-                onDismiss = viewModel::dismissSheet,
-            )
-
             SnapToBuySheet(
                 sheet = state.activeSheet as? ActiveSheet.SnapToBuy,
                 onUpdate = viewModel::updateSnapToBuy,
@@ -1103,6 +937,30 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     feedback.confirm()
                     viewModel.saveToBuyNote(path, label, tag)
                 },
+                onDismiss = viewModel::dismissSheet,
+            )
+
+            ToBuyDetailSheet(
+                sheet = state.activeSheet as? ActiveSheet.ToBuyDetail,
+                onToggleBought = { item ->
+                    if (!item.bought) feedback.confirm() else feedback.tap()
+                    viewModel.toggleToBuyBought(item)
+                },
+                onDismiss = viewModel::dismissSheet,
+            )
+
+            HeldBasketDetailSheet(
+                sheet = state.activeSheet as? ActiveSheet.HeldBasketDetail,
+                onResumeHeld = { held ->
+                    feedback.confirm()
+                    flightController.clearImmediate()
+                    viewModel.resumeHeldBasket(held)
+                },
+                onDismiss = viewModel::dismissSheet,
+            )
+
+            SaleDetailSheet(
+                sheet = state.activeSheet as? ActiveSheet.SaleDetail,
                 onDismiss = viewModel::dismissSheet,
             )
 
@@ -1122,6 +980,15 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                 onDismiss = viewModel::dismissSheet,
             )
 
+            ReturnDetailSheet(
+                sheet = state.activeSheet as? ActiveSheet.ReturnDetail,
+                onToggleCredited = { ret ->
+                    if (!ret.credited) feedback.confirm() else feedback.tap()
+                    viewModel.toggleReturnCredited(ret)
+                },
+                onDismiss = viewModel::dismissSheet,
+            )
+
             AddEditItemSheet(
                 sheet = state.activeSheet as? ActiveSheet.AddEditItem,
                 shelves = state.shelves,
@@ -1132,7 +999,6 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     galleryTarget = PhotoTarget.ITEM
                     galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 },
-                onScanBarcode = { viewModel.openBarcodeScanner(forItemEditor = true) },
                 onSave = { id, photo, name, alt, shelfId, fav, barcode, pricing, price, cost, unit, variants ->
                     feedback.confirm()
                     viewModel.saveItem(id, photo, name, alt, shelfId, fav, barcode, pricing, price, cost, unit, variants)
@@ -1140,6 +1006,21 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                 onDeleteItem = { itemId ->
                     feedback.undo()
                     viewModel.removeItem(itemId)
+                },
+                onDismiss = viewModel::dismissSheet,
+            )
+
+            ManageShelvesSheet(
+                visible = state.activeSheet is ActiveSheet.ManageShelves,
+                shelves = state.shelves,
+                language = state.prefs.language,
+                onAddShelf = { name ->
+                    feedback.confirm()
+                    viewModel.addShelf(name)
+                },
+                onMoveShelf = { idx, delta ->
+                    feedback.tap()
+                    viewModel.moveShelf(idx, delta)
                 },
                 onDismiss = viewModel::dismissSheet,
             )
@@ -1208,8 +1089,6 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                 OnboardingScreen(
                     language = state.prefs.language,
                     initialStoreCode = state.prefs.storeCode,
-                    initialSupabaseUrl = state.prefs.supabaseUrl,
-                    initialSupabaseKey = state.prefs.supabaseAnonKey,
                     authBusy = state.authBusy,
                     authError = state.authError,
                     authNotice = state.authNotice,
@@ -1219,13 +1098,9 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                         feedback.confirm()
                         viewModel.continueOfflineOnboarding(role, name, code, preload)
                     },
-                    onSignInSupabase = { email, pwd, url, key, code ->
+                    onSignInSupabase = { email, pwd, code ->
                         feedback.tap()
-                        viewModel.signInWithSupabase(email, pwd, url, key, code)
-                    },
-                    onSignUpSupabase = { email, pwd, name, code, url, key ->
-                        feedback.tap()
-                        viewModel.signUpWithSupabase(email, pwd, name, code, url, key)
+                        viewModel.signInWithSupabase(email, pwd, storeCode = code)
                     },
                 )
             }

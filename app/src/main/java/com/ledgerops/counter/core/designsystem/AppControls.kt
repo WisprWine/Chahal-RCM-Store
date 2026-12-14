@@ -983,3 +983,92 @@ fun AppSheetHeader(
         )
     }
 }
+
+@Composable
+fun AppSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AppTheme.colors
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 22.dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f),
+        label = "appSwitchThumb",
+    )
+    AppPressScaleBox(
+        onClick = { onCheckedChange(!checked) },
+        scaleOnPress = 0.94f,
+        modifier = modifier
+            .width(52.dp)
+            .height(30.dp)
+            .appGlassSurface(
+                shape = CircleShape,
+                fillColor = if (checked) colors.primary else colors.surfaceSubtle,
+            )
+            .padding(horizontal = 4.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(if (checked) colors.primaryInk else colors.inkMuted),
+        )
+    }
+}
+
+@Composable
+fun AppSettingsNavRow(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String = "",
+    value: String = "",
+    leadingIcon: ImageVector? = null,
+) {
+    val colors = AppTheme.colors
+    AppPressScaleBox(
+        onClick = onClick,
+        scaleOnPress = 0.985f,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (leadingIcon != null) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .appGlassSurface(shape = RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppIcon(imageVector = leadingIcon, tint = colors.ink, size = 17.dp)
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                AppText(text = title, style = AppTheme.typography.bodyBold, color = colors.ink, maxLines = 1)
+                if (subtitle.isNotBlank()) {
+                    AppText(text = subtitle, style = AppTheme.typography.label, color = colors.inkMuted, maxLines = 1)
+                }
+            }
+            if (value.isNotBlank()) {
+                AppText(
+                    text = value,
+                    style = AppTheme.typography.label.copy(fontWeight = FontWeight.Medium),
+                    color = colors.inkMuted,
+                    maxLines = 1,
+                )
+            }
+            AppIcon(imageVector = AppIcons.ChevronRight, tint = colors.inkSubtle, size = 16.dp)
+        }
+    }
+}

@@ -30,11 +30,6 @@ import kotlinx.serialization.json.put
 import java.util.Calendar
 import java.util.UUID
 
-sealed interface BarcodeLookupResult {
-    data class SingleOrLoose(val item: ItemEntity) : BarcodeLookupResult
-    data class SpecificVariant(val item: ItemEntity, val variant: ItemVariantEntity) : BarcodeLookupResult
-}
-
 class StoreRepository(
     private val context: Context,
     private val db: StoreDatabase,
@@ -68,16 +63,6 @@ class StoreRepository(
 
     suspend fun populateMockData() {
         DevSeedData.populateMockPack(db, photoStorage)
-    }
-
-    suspend fun findByBarcode(barcode: String): BarcodeLookupResult? {
-        val clean = barcode.trim()
-        if (clean.isEmpty()) return null
-        val itemMatch = db.itemDao().findByBarcode(clean)
-        if (itemMatch != null) return BarcodeLookupResult.SingleOrLoose(itemMatch)
-        val variantMatch = db.itemDao().findVariantByBarcode(clean) ?: return null
-        val parent = db.itemDao().findById(variantMatch.itemId) ?: return null
-        return BarcodeLookupResult.SpecificVariant(parent, variantMatch)
     }
 
     suspend fun recordSale(

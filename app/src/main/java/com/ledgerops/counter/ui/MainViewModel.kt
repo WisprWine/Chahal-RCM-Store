@@ -25,7 +25,6 @@ import com.ledgerops.counter.core.database.ToBuyEntity
 import com.ledgerops.counter.core.designsystem.AppLanguage
 import com.ledgerops.counter.core.designsystem.ThemePreference
 import com.ledgerops.counter.core.prefs.StorePrefsSnapshot
-import com.ledgerops.counter.data.BarcodeLookupResult
 import com.ledgerops.counter.data.sync.SupabaseSyncScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -52,8 +51,10 @@ sealed interface ActiveSheet {
         val completed: Boolean = false,
     ) : ActiveSheet
 
-    data class BarcodeScanner(val forItemEditor: Boolean = false) : ActiveSheet
     data class SnapToBuy(val photoPath: String = "", val tag: String = "Low Stock", val label: String = "") : ActiveSheet
+    data class ToBuyDetail(val entry: ToBuyEntity) : ActiveSheet
+    data class HeldBasketDetail(val held: HeldBasketEntity) : ActiveSheet
+    data class SaleDetail(val sale: SaleEntity) : ActiveSheet
     data class SnapReturn(
         val photoPath: String = "",
         val reason: String = "Damaged",
@@ -61,8 +62,9 @@ sealed interface ActiveSheet {
         val label: String = "",
         val valueText: String = "",
     ) : ActiveSheet
+    data class ReturnDetail(val entry: StockReturnEntity) : ActiveSheet
 
-    data class AddEditItem(val existing: ItemWithVariants? = null, val overridePhotoPath: String? = null, val scannedBarcode: String? = null) : ActiveSheet
+    data class AddEditItem(val existing: ItemWithVariants? = null, val overridePhotoPath: String? = null) : ActiveSheet
     data object AddCreditor : ActiveSheet
     data object AddCustomer : ActiveSheet
     data class LedgerAdjust(
@@ -71,7 +73,8 @@ sealed interface ActiveSheet {
         val name: String,
         val currentBalance: Int,
     ) : ActiveSheet
-    data object GlassSettings : ActiveSheet
+    data object ManageShelves : ActiveSheet
+    data object Settings : ActiveSheet
 }
 
 data class StoreUiState(
@@ -80,7 +83,6 @@ data class StoreUiState(
     val searchQuery: String = "",
     val selectedShelfId: String = "all",
     val toBuyFilter: ToBuyFilter = ToBuyFilter.PENDING,
-    val displayMenuOpen: Boolean = false,
     val basket: List<SaleLineSnapshot> = emptyList(),
     val canUndo: Boolean = false,
     val ownerUnlocked: Boolean = false,
@@ -116,7 +118,6 @@ private data class TransientUiState(
     val searchQuery: String = "",
     val selectedShelfId: String = "all",
     val toBuyFilter: ToBuyFilter = ToBuyFilter.PENDING,
-    val displayMenuOpen: Boolean = false,
     val basket: List<SaleLineSnapshot> = emptyList(),
     val undoStack: List<List<SaleLineSnapshot>> = emptyList(),
     val ownerUnlocked: Boolean = false,
@@ -176,7 +177,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             searchQuery = ui.searchQuery,
             selectedShelfId = ui.selectedShelfId,
             toBuyFilter = ui.toBuyFilter,
-            displayMenuOpen = ui.displayMenuOpen,
             basket = ui.basket,
             canUndo = ui.undoStack.isNotEmpty(),
             ownerUnlocked = if (p.account.isAdmin) ui.ownerUnlocked else false,
@@ -208,32 +208,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectTab(tab: MainTab) {
         if (tab == MainTab.OWNER && !prefs.state.value.account.isAdmin) {
-            transient.update { it.copy(activeTab = MainTab.COUNTER, displayMenuOpen = false, activeSheet = null) }
+            transient.update { it.copy(activeTab = MainTab.COUNTER, activeSheet = null) }
             return
         }
-        transient.update { it.copy(activeTab = tab, displayMenuOpen = false, activeSheet = null) }
-    }
-
-    fun toggleDisplayMenu(open: Boolean? = null) {
-        transient.update { it.copy(displayMenuOpen = open ?: !it.displayMenuOpen) }
+        transient.update { it.copy(activeTab = tab, activeSheet = null) }
     }
 
     fun setTheme(theme: ThemePreference) {
         prefs.setTheme(theme)
-        transient.update { it.copy(displayMenuOpen = false) }
     }
 
     fun setLanguage(lang: AppLanguage) {
         prefs.setLanguage(lang)
-        transient.update { it.copy(displayMenuOpen = false) }
     }
 
     fun setSoundEnabled(enabled: Boolean) {
         prefs.setSoundEnabled(enabled)
     }
 
-    fun openGlassSettings() {
-        transient.update { it.copy(activeSheet = ActiveSheet.GlassSettings, displayMenuOpen = false) }
+    fun openSettings() {
+        transient.update { it.copy(activeSheet = ActiveSheet.Settings) }
+    }
+
+    fun openManageShelves() {
+        transient.update { it.copy(activeSheet = ActiveSheet.ManageShelves) }
     }
 
     fun updateGlassConfig(config: GlassNavConfig) {
@@ -392,64 +390,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openUnlistedSheet() {
-        transient.update { it.copy(activeSheet = ActiveSheet.UnlistedItem, displayMenuOpen = false) }
+        transient.update { it.copy(activeSheet = ActiveSheet.UnlistedItem) }
     }
 
-    fun openBarcodeScanner(forItemEditor: Boolean = false) {
-        transient.update { it.copy(activeSheet = ActiveSheet.BarcodeScanner(forItemEditor), displayMenuOpen = false) }
+    fun openHeldBasketDetail(held: HeldBasketEntity) {
+        transient.update { it.copy(activeSheet = ActiveSheet.HeldBasketDetail(held)) }
     }
 
-    fun onBarcodeDetected(code: String, forItemEditor: Boolean) {
-        if (forItemEditor) {
-            val current = transient.value.activeSheet as? ActiveSheet.AddEditItem
-            transient.update {
-                it.copy(
-                    activeSheet = current?.copy(scannedBarcode = code)
-                        ?: ActiveSheet.AddEditItem(scannedBarcode = code),
-                )
-            }
-            return
-        }
-        viewModelScope.launch {
-            when (val match = repo.findByBarcode(code)) {
-                is BarcodeLookupResult.SingleOrLoose -> {
-                    val item = match.item
-                    if (item.pricingType == PricingType.LOOSE) {
-                        transient.update { it.copy(activeSheet = ActiveSheet.LooseWeightPicker(item)) }
-                    } else {
-                        addLine(
-                            SaleLineSnapshot(
-                                key = item.id,
-                                itemId = item.id,
-                                label = item.mainName,
-                                unitPrice = item.sellingPrice,
-                                qty = 1,
-                                unitCost = item.wholesaleCost,
-                            ),
-                        )
-                        showToast("${item.mainName} added")
-                    }
-                }
-                is BarcodeLookupResult.SpecificVariant -> {
-                    val v = match.variant
-                    addLine(
-                        SaleLineSnapshot(
-                            key = "${match.item.id}_${v.id}",
-                            itemId = match.item.id,
-                            label = "${match.item.mainName} (${v.label})",
-                            unitPrice = v.sellingPrice,
-                            qty = 1,
-                            unitCost = v.wholesaleCost ?: match.item.wholesaleCost,
-                        ),
-                    )
-                    showToast("${match.item.mainName} (${v.label}) added")
-                }
-                null -> {
-                    dismissSheet()
-                    showToast("Barcode $code not in catalogue")
-                }
-            }
-        }
+    fun openSaleDetail(sale: SaleEntity) {
+        transient.update { it.copy(activeSheet = ActiveSheet.SaleDetail(sale)) }
     }
 
     fun parkCurrentBasket() {
@@ -473,6 +422,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     basket = restored,
                     undoStack = emptyList(),
                     activeTab = MainTab.COUNTER,
+                    activeSheet = null,
                     toastMessage = "Basket loaded",
                 )
             }
@@ -546,8 +496,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleToBuyBought(item: ToBuyEntity) {
         viewModelScope.launch {
             repo.setToBuyBought(item.id, !item.bought)
+            transient.update { state ->
+                if (state.activeSheet is ActiveSheet.ToBuyDetail) state.copy(activeSheet = null) else state
+            }
             SupabaseSyncScheduler.triggerImmediate(app)
         }
+    }
+
+    fun openToBuyDetail(entry: ToBuyEntity) {
+        transient.update { it.copy(activeSheet = ActiveSheet.ToBuyDetail(entry)) }
     }
 
     // --- OWNER VAULT LOCK ---
@@ -626,8 +583,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleReturnCredited(ret: StockReturnEntity) {
         viewModelScope.launch {
             repo.setReturnCredited(ret.id, !ret.credited)
+            transient.update { state ->
+                if (state.activeSheet is ActiveSheet.ReturnDetail) state.copy(activeSheet = null) else state
+            }
             SupabaseSyncScheduler.triggerImmediate(app)
         }
+    }
+
+    fun openReturnDetail(ret: StockReturnEntity) {
+        transient.update { it.copy(activeSheet = ActiveSheet.ReturnDetail(ret)) }
     }
 
     // --- OWNER CREDITORS & CUSTOMERS ---
@@ -847,67 +811,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun signUpWithSupabase(
-        email: String,
-        password: String,
-        displayName: String,
-        storeCode: String,
-        overrideUrl: String = "",
-        overrideAnonKey: String = "",
-    ) {
-        val currentPrefs = prefs.state.value
-        val url = overrideUrl.trim().ifBlank { currentPrefs.supabaseUrl }
-        val key = overrideAnonKey.trim().ifBlank { currentPrefs.supabaseAnonKey }
-        val code = storeCode.trim().uppercase().ifBlank { currentPrefs.storeCode }
-        if (overrideUrl.isNotBlank() || overrideAnonKey.isNotBlank()) {
-            prefs.updateSyncConfig(code, url, key)
-        }
-        viewModelScope.launch {
-            transient.update { it.copy(authBusy = true, authError = null, authNotice = null) }
-            when (val res = SupabaseAuthClient.signUp(url, key, email, password, displayName, code)) {
-                is AuthOutcome.Success -> {
-                    prefs.saveAccountSession(res.session)
-                    prefs.setOnboardingCompleted(true)
-                    transient.update {
-                        it.copy(
-                            authBusy = false,
-                            activeTab = MainTab.COUNTER,
-                            ownerUnlocked = false,
-                            toastMessage = res.message,
-                        )
-                    }
-                    SupabaseSyncScheduler.triggerImmediate(app)
-                }
-                is AuthOutcome.PendingEmailVerification -> {
-                    transient.update {
-                        it.copy(
-                            authBusy = false,
-                            authNotice = "Confirmation link sent to ${res.email}. Confirm email, then sign in.",
-                        )
-                    }
-                }
-                is AuthOutcome.Error -> {
-                    transient.update { it.copy(authBusy = false, authError = res.message) }
-                }
-            }
-        }
-    }
-
     fun switchLocalRole(role: UserRole) {
         prefs.switchLocalRole(role)
         transient.update {
             it.copy(
                 activeTab = if (role == UserRole.STAFF && it.activeTab == MainTab.OWNER) MainTab.COUNTER else it.activeTab,
                 ownerUnlocked = if (role == UserRole.STAFF) false else it.ownerUnlocked,
-                displayMenuOpen = false,
-                toastMessage = if (role == UserRole.ADMIN) "Switched to Admin (Owner tab visible)" else "Switched to Staff (Owner tab hidden)",
+                toastMessage = if (role == UserRole.ADMIN) "Switched to Owner" else "Switched to Counter Staff",
             )
         }
     }
 
     fun openOnboarding() {
         prefs.setOnboardingCompleted(false)
-        transient.update { it.copy(displayMenuOpen = false, activeSheet = null, authError = null, authNotice = null) }
+        transient.update { it.copy(activeSheet = null, authError = null, authNotice = null) }
     }
 
     fun signOut() {
@@ -917,22 +834,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 activeTab = MainTab.COUNTER,
                 ownerUnlocked = false,
-                displayMenuOpen = false,
                 activeSheet = null,
                 toastMessage = "Signed out",
             )
         }
-    }
-
-    // --- SYNC CONFIG ---
-    fun updateSyncConfig(storeCode: String, url: String, key: String) {
-        prefs.updateSyncConfig(storeCode, url, key)
-        showToast("Sync config saved")
-    }
-
-    fun syncNow() {
-        SupabaseSyncScheduler.triggerImmediate(app)
-        showToast("Sync queued")
     }
 }
 

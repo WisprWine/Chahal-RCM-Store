@@ -1,10 +1,7 @@
 package com.ledgerops.counter.ui.tobuy
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,26 +18,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.ledgerops.counter.core.database.ToBuyEntity
 import com.ledgerops.counter.core.designsystem.AppBadge
@@ -62,6 +50,7 @@ import com.ledgerops.counter.core.designsystem.appGlassSurface
 import com.ledgerops.counter.ui.ActiveSheet
 import com.ledgerops.counter.ui.StoreUiState
 import com.ledgerops.counter.ui.ToBuyFilter
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
@@ -73,6 +62,7 @@ fun ToBuyScreen(
     state: StoreUiState,
     onSelectFilter: (ToBuyFilter) -> Unit,
     onOpenSnap: () -> Unit,
+    onOpenDetail: (ToBuyEntity) -> Unit,
     onToggleBought: (ToBuyEntity) -> Unit,
     onScrollBackwardChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -99,7 +89,7 @@ fun ToBuyScreen(
                 top = topInsetPadding + 14.dp,
                 bottom = bottomInsetPadding,
             ),
-        verticalArrangement = Arrangement.spacedBy(28.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         AppPrimaryButton(
             text = strings.snapToBuy,
@@ -144,11 +134,75 @@ fun ToBuyScreen(
             } else {
                 AppSettingsGroup {
                     filtered.forEachIndexed { idx, entry ->
-                        ToBuyLedgerRow(
-                            entry = entry,
-                            actionText = if (entry.bought) strings.checkedOff else strings.markBought,
-                            onToggle = { onToggleBought(entry) },
-                        )
+                        val urgent = entry.tag.equals("Urgent", ignoreCase = true) || entry.tag.contains("ਜ਼ਰੂਰੀ")
+                        AppPressScaleBox(
+                            onClick = { onOpenDetail(entry) },
+                            scaleOnPress = 0.985f,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 15.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .appGlassSurface(shape = RoundedCornerShape(12.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (entry.photoPath.isNotBlank()) {
+                                        AsyncImage(
+                                            model = File(entry.photoPath),
+                                            contentDescription = entry.label,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    } else {
+                                        AppIcon(imageVector = AppIcons.Camera, tint = colors.inkMuted, size = 18.dp)
+                                    }
+                                }
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    AppText(
+                                        text = entry.label.ifBlank { entry.tag },
+                                        style = AppTheme.typography.bodyBold,
+                                        color = if (entry.bought) colors.inkMuted else colors.ink,
+                                        maxLines = 1,
+                                    )
+                                    AppText(
+                                        text = entry.tag,
+                                        style = AppTheme.typography.label,
+                                        color = if (urgent) colors.secondary else colors.inkMuted,
+                                        maxLines = 1,
+                                    )
+                                }
+
+                                AppPressScaleBox(
+                                    onClick = { onToggleBought(entry) },
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(if (entry.bought) colors.price else Color.Transparent)
+                                        .border(
+                                            width = if (entry.bought) 0.dp else 1.2.dp,
+                                            color = if (entry.bought) Color.Transparent else colors.cardBorder,
+                                            shape = CircleShape,
+                                        ),
+                                ) {
+                                    if (entry.bought) {
+                                        AppIcon(imageVector = AppIcons.Check, tint = Color.White, size = 14.dp)
+                                    }
+                                }
+
+                                AppIcon(imageVector = AppIcons.ChevronRight, tint = colors.inkSubtle, size = 15.dp)
+                            }
+                        }
                         if (idx < filtered.lastIndex) {
                             AppSettingsDivider()
                         }
@@ -160,123 +214,68 @@ fun ToBuyScreen(
 }
 
 @Composable
-private fun ToBuyLedgerRow(
-    entry: ToBuyEntity,
-    actionText: String,
-    onToggle: () -> Unit,
+fun ToBuyDetailSheet(
+    sheet: ActiveSheet.ToBuyDetail?,
+    onToggleBought: (ToBuyEntity) -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    val colors = AppTheme.colors
-    val scope = rememberCoroutineScope()
-    val sparkBurst = remember { Animatable(1f) }
-    val strikeProgress by animateFloatAsState(
-        targetValue = if (entry.bought) 1f else 0f,
-        animationSpec = tween(320, easing = FastOutSlowInEasing),
-        label = "toBuyStrike",
-    )
-    val timeText = remember(entry.createdAt) {
-        DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(entry.createdAt))
-    }
-    val urgent = entry.tag.equals("Urgent", ignoreCase = true) || entry.tag.contains("ਜ਼ਰੂਰੀ")
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 18.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .appGlassSurface(shape = RoundedCornerShape(14.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (entry.photoPath.isNotBlank()) {
-                AsyncImage(
-                    model = File(entry.photoPath),
-                    contentDescription = entry.label,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                AppIcon(imageVector = AppIcons.Camera, tint = colors.inkMuted, size = 20.dp)
-            }
+    AppSheetOverlay(visible = sheet != null, onDismiss = onDismiss) {
+        val entry = sheet?.entry ?: return@AppSheetOverlay
+        val colors = AppTheme.colors
+        val strings = AppTheme.strings
+        val timeText = remember(entry.createdAt) {
+            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.createdAt))
         }
+        val urgent = entry.tag.equals("Urgent", ignoreCase = true) || entry.tag.contains("ਜ਼ਰੂਰੀ")
 
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            AppText(
-                text = entry.label.ifBlank { entry.tag },
-                style = AppTheme.typography.bodyBold,
-                color = if (entry.bought) colors.inkMuted else colors.ink,
-                maxLines = 2,
-                modifier = Modifier.drawWithContent {
-                    drawContent()
-                    if (strikeProgress > 0.01f) {
-                        val y = size.height * 0.52f
-                        drawLine(
-                            color = colors.price.copy(alpha = 0.85f),
-                            start = Offset(0f, y),
-                            end = Offset(size.width * strikeProgress, y),
-                            strokeWidth = 1.8.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                    }
-                },
-            )
+        AppSheetHeader(
+            title = entry.label.ifBlank { entry.tag },
+            subtitle = timeText,
+            closeLabel = strings.close,
+            onClose = onDismiss,
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            if (entry.photoPath.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                        .appGlassSurface(shape = RoundedCornerShape(20.dp), elevated = true),
+                ) {
+                    AsyncImage(
+                        model = File(entry.photoPath),
+                        contentDescription = entry.label,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppBadge(
                     text = entry.tag,
-                    color = if (urgent) colors.secondarySoft else colors.surface,
-                    textColor = if (urgent) colors.secondary else colors.inkMuted,
-                    glassBorder = !urgent,
+                    color = if (colors.isDark) Color.Black else colors.surfaceSubtle,
+                    textColor = if (urgent) colors.secondary else colors.ink,
+                    glassBorder = true,
                 )
-                AppText(
-                    text = timeText,
-                    style = AppTheme.typography.label,
-                    color = colors.inkSubtle,
+                AppBadge(
+                    text = if (entry.bought) strings.checkedOff else strings.needToBuy,
+                    color = if (colors.isDark) Color.Black else colors.surfaceSubtle,
+                    textColor = if (entry.bought) colors.price else colors.inkMuted,
+                    glassBorder = true,
                 )
             }
-        }
 
-        Box(contentAlignment = Alignment.Center) {
-            val sp = sparkBurst.value
-            val sparkColor = if (colors.isDark) Color.White else Color(0xFF141413)
-            if (sp < 0.99f) {
-                Canvas(modifier = Modifier.size(86.dp)) {
-                    val cx = size.width / 2f
-                    val cy = size.height / 2f
-                    val eased = 1f - (1f - sp) * (1f - sp) * (1f - sp)
-                    val fade = 1f - sp
-                    repeat(36) { i ->
-                        val a = (i.toFloat() / 36f) * (2f * PI.toFloat()) + (i % 5) * 0.08f
-                        val distScale = 0.72f + (i % 4) * 0.14f
-                        val r = lerp(10.dp.toPx(), 40.dp.toPx() * distScale, eased)
-                        val theta = a + eased * 0.22f * if (i % 2 == 0) 1f else -1f
-                        drawCircle(
-                            color = sparkColor.copy(alpha = fade * (0.55f + (i % 3) * 0.18f)),
-                            radius = (0.75f + (i % 4) * 0.32f).dp.toPx() * (1f - sp * 0.45f),
-                            center = Offset(cx + cos(theta) * r, cy + sin(theta) * r - sp * 6.dp.toPx()),
-                        )
-                    }
-                }
-            }
-            AppTonalPill(
-                text = actionText,
-                icon = if (entry.bought) AppIcons.Check else null,
-                onClick = {
-                    if (!entry.bought) {
-                        scope.launch {
-                            sparkBurst.snapTo(0f)
-                            sparkBurst.animateTo(1f, tween(620, easing = FastOutSlowInEasing))
-                        }
-                    }
-                    onToggle()
-                },
-                containerColor = if (entry.bought) colors.priceSoft else colors.primary,
-                contentColor = if (entry.bought) colors.price else colors.primaryInk,
+            AppPrimaryButton(
+                text = if (entry.bought) "Move Back to Pending" else strings.markBought,
+                icon = AppIcons.Check,
+                onClick = { onToggleBought(entry) },
+                height = 54.dp,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }

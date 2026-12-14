@@ -122,7 +122,6 @@ fun CounterScreen(
     onTapItem: (ItemWithVariants, anchorKey: String) -> Unit,
     onDecrementItem: (ItemWithVariants, anchorKey: String) -> Unit,
     onOpenUnlisted: () -> Unit,
-    onOpenBarcodeScanner: () -> Unit,
     onScrollBackwardChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -136,8 +135,7 @@ fun CounterScreen(
             val shelfMatch = selectedShelfId == "all" || it.shelfId == selectedShelfId
             val queryMatch = q.isBlank() ||
                 it.mainName.lowercase().contains(q) ||
-                it.altNames.lowercase().contains(q) ||
-                (it.barcode?.lowercase()?.contains(q) == true)
+                it.altNames.lowercase().contains(q)
             shelfMatch && queryMatch
         }
     }
@@ -190,23 +188,17 @@ fun CounterScreen(
                     onValueChange = onSearchChange,
                     placeholder = strings.searchPlaceholder,
                     leadingIcon = AppIcons.Search,
-                    trailing = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (searchQuery.isNotEmpty()) {
-                                AppPressScaleBox(
-                                    onClick = { onSearchChange("") },
-                                    modifier = Modifier.size(28.dp),
-                                ) {
-                                    AppIcon(imageVector = AppIcons.Close, tint = colors.inkMuted, size = 15.dp)
-                                }
-                            }
+                    trailing = if (searchQuery.isNotEmpty()) {
+                        {
                             AppPressScaleBox(
-                                onClick = onOpenBarcodeScanner,
-                                modifier = Modifier.size(30.dp),
+                                onClick = { onSearchChange("") },
+                                modifier = Modifier.size(28.dp),
                             ) {
-                                AppIcon(imageVector = AppIcons.Barcode, tint = colors.ink, size = 18.dp)
+                                AppIcon(imageVector = AppIcons.Close, tint = colors.inkMuted, size = 15.dp)
                             }
                         }
+                    } else {
+                        null
                     },
                     modifier = Modifier.weight(1f),
                 )
