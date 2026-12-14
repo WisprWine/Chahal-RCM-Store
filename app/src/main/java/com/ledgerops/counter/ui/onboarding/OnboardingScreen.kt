@@ -1,5 +1,6 @@
 package com.ledgerops.counter.ui.onboarding
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -68,9 +69,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.compose.AsyncImage
 import com.ledgerops.counter.R
 import com.ledgerops.counter.core.auth.UserRole
@@ -86,6 +84,7 @@ import com.ledgerops.counter.core.designsystem.AppText
 import com.ledgerops.counter.core.designsystem.AppTextField
 import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.LocalAppFeedback
+import com.ledgerops.counter.core.designsystem.appGlassSurface
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -133,16 +132,11 @@ fun OnboardingScreen(
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
 
-    val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
-    NavigationBackHandler(
-        state = backState,
-        isBackEnabled = !splashActive && step > 0,
-        onBackCompleted = {
-            feedback?.tap()
-            onClearAuthFeedback()
-            step = (step - 1).coerceAtLeast(0)
-        },
-    )
+    BackHandler(enabled = !splashActive && step > 0) {
+        feedback?.tap()
+        onClearAuthFeedback()
+        step = (step - 1).coerceAtLeast(0)
+    }
 
     val errorShake = remember { Animatable(0f) }
     LaunchedEffect(authError) {
@@ -313,26 +307,56 @@ fun OnboardingScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AppPrimaryButton(
-                    text = when {
-                        step < 2 -> strings.continueBtn
-                        authBusy -> "Signing in…"
-                        else -> strings.signInBtn
-                    },
-                    icon = if (step < 2 || !authBusy) AppIcons.ArrowRight else null,
-                    enabled = if (step < 2) true else (!authBusy && email.isNotBlank() && password.length >= 6),
-                    onClick = {
-                        if (step < 2) {
+                if (step < 2) {
+                    AppPrimaryButton(
+                        text = strings.continueBtn,
+                        icon = AppIcons.ArrowRight,
+                        enabled = true,
+                        onClick = {
                             feedback?.tap()
                             step = (step + 1).coerceAtMost(2)
-                        } else {
+                        },
+                        height = 56.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    val canSignIn = !authBusy && email.isNotBlank() && password.length >= 6
+                    val signInBg = if (colors.isDark) Color.Black else colors.surfaceElevated
+                    val signInFg = if (canSignIn) colors.ink else colors.inkMuted
+                    AppPressScaleBox(
+                        onClick = {
                             feedback?.confirm()
                             onSignInSupabase(email, password, storeCode)
+                        },
+                        enabled = canSignIn,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .appGlassSurface(
+                                shape = CircleShape,
+                                elevated = true,
+                                fillColor = signInBg,
+                                borderWidth = 0.85.dp,
+                            )
+                            .graphicsLayer { alpha = if (canSignIn) 1f else 0.55f }
+                            .padding(horizontal = 20.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (!authBusy) {
+                                AppIcon(imageVector = AppIcons.ArrowRight, tint = signInFg, size = 18.dp)
+                            }
+                            AppText(
+                                text = if (authBusy) "Signing in…" else strings.signInBtn,
+                                style = AppTheme.typography.button,
+                                color = signInFg,
+                                maxLines = 1,
+                            )
                         }
-                    },
-                    height = 56.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                    }
+                }
 
                 Box(
                     modifier = Modifier

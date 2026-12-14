@@ -1,5 +1,6 @@
 package com.ledgerops.counter.ui.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,15 +41,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.compose.AsyncImage
 import com.ledgerops.counter.BuildConfig
 import com.ledgerops.counter.R
 import com.ledgerops.counter.core.auth.UserRole
 import com.ledgerops.counter.core.backdrop.catalog.components.GlassNavConfig
 import com.ledgerops.counter.core.designsystem.AppBadge
+import com.ledgerops.counter.core.designsystem.AppDangerButton
 import com.ledgerops.counter.core.designsystem.AppIcon
 import com.ledgerops.counter.core.designsystem.AppIconCircleButton
 import com.ledgerops.counter.core.designsystem.AppIcons
@@ -99,6 +99,7 @@ fun UnifiedSettingsScreen(
     onReplayOnboarding: () -> Unit,
     onInGlassSubpageChange: (Boolean) -> Unit,
     onClose: () -> Unit,
+    isVisible: Boolean = true,
 ) {
     val colors = AppTheme.colors
     val strings = AppTheme.strings
@@ -145,12 +146,10 @@ fun UnifiedSettingsScreen(
         }
     }
 
-    val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
-    NavigationBackHandler(
-        state = backState,
-        isBackEnabled = true,
-        onBackCompleted = ::navigateBack,
-    )
+    val currentNavigateBack by rememberUpdatedState(::navigateBack)
+    BackHandler(enabled = isVisible) {
+        currentNavigateBack()
+    }
 
     AnimatedContent(
         targetState = page,
@@ -494,27 +493,13 @@ private fun SettingsAccountContent(
                 AppIcon(imageVector = AppIcons.ArrowRight, tint = colors.inkMuted, size = 16.dp)
             }
         }
-        AppSettingsDivider()
-        AppPressScaleBox(
-            onClick = onSignOut,
-            scaleOnPress = 0.985f,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 16.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AppText(
-                    text = strings.signOutLabel,
-                    style = AppTheme.typography.bodyBold,
-                    color = colors.danger,
-                )
-            }
-        }
     }
+
+    AppDangerButton(
+        text = strings.signOutLabel,
+        onClick = onSignOut,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable

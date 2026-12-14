@@ -253,6 +253,16 @@ object AppIcons {
         }
     }
 
+    val Trash: ImageVector by lazy {
+        icon("Trash") {
+            path(stroke = strokeBrush, strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                moveTo(4f, 6.5f); horizontalLineTo(20f)
+                moveTo(9.5f, 6.5f); verticalLineTo(4.5f); arcToRelative(1f, 1f, 0f, false, true, 1f, -1f); horizontalLineTo(13.5f); arcToRelative(1f, 1f, 0f, false, true, 1f, 1f); verticalLineTo(6.5f)
+                moveTo(6.5f, 6.5f); lineTo(7.4f, 19f); arcToRelative(1.5f, 1.5f, 0f, false, false, 1.5f, 1.4f); horizontalLineTo(15.1f); arcToRelative(1.5f, 1.5f, 0f, false, false, 1.5f, -1.4f); lineTo(17.5f, 6.5f)
+            }
+        }
+    }
+
     private inline fun icon(name: String, block: ImageVector.Builder.() -> Unit): ImageVector =
         ImageVector.Builder(
             name = name,

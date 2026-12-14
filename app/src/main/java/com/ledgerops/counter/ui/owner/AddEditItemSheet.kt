@@ -42,7 +42,9 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.ledgerops.counter.core.database.PricingType
 import com.ledgerops.counter.core.database.ShelfEntity
+import com.ledgerops.counter.core.designsystem.AppDangerButton
 import com.ledgerops.counter.core.designsystem.AppIcon
+import com.ledgerops.counter.core.designsystem.AppDangerButton
 import com.ledgerops.counter.core.designsystem.AppIcons
 import com.ledgerops.counter.core.designsystem.AppLanguage
 import com.ledgerops.counter.core.designsystem.AppPressScaleBox
@@ -483,28 +485,21 @@ fun AddEditItemSheet(
 
             if (existing != null) {
                 if (!confirmDelete) {
-                    AppPressScaleBox(
+                    AppDangerButton(
+                        text = strings.delete,
                         onClick = {
                             feedback?.tap()
                             confirmDelete = true
                         },
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .padding(vertical = 4.dp),
-                    ) {
-                        AppText(
-                            text = strings.delete,
-                            style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.danger,
-                        )
-                    }
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 } else {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .appGlassSurface(shape = RoundedCornerShape(18.dp), fillColor = colors.dangerSoft)
                             .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         AppText(text = strings.confirmDeleteTitle, style = AppTheme.typography.bodyBold, color = colors.danger)
                         AppText(text = strings.confirmDeleteSub, style = AppTheme.typography.label)
@@ -517,12 +512,13 @@ fun AddEditItemSheet(
                                 },
                                 containerColor = colors.surface,
                                 contentColor = colors.ink,
+                                modifier = Modifier.weight(1f).height(48.dp),
                             )
-                            AppTonalPill(
+                            AppDangerButton(
                                 text = strings.delete,
+                                filled = true,
                                 onClick = { onDeleteItem(existing.item.id) },
-                                containerColor = colors.danger,
-                                contentColor = Color.White,
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }

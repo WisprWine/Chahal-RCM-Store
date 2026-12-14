@@ -1,6 +1,7 @@
 package com.ledgerops.counter.ui
 
 import android.app.Activity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -81,9 +82,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
 import com.ledgerops.counter.core.auth.UserRole
 import com.ledgerops.counter.core.backdrop.Backdrop
 import com.ledgerops.counter.core.backdrop.backdrops.layerBackdrop
@@ -220,23 +218,20 @@ fun StoreAppRoot(viewModel: MainViewModel) {
             label = "sheetAlphaBack",
         )
 
-        val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
-        NavigationBackHandler(
-            state = backState,
-            isBackEnabled = !showSettings &&
+        BackHandler(
+            enabled = !showSettings &&
                 !hasModalOverlay &&
                 state.prefs.onboardingCompleted &&
                 (state.activeTab != MainTab.COUNTER),
-            onBackCompleted = {
-                feedback.tap()
-                when {
-                    state.activeTab == MainTab.OWNER && state.showPinPad -> viewModel.togglePinPad(false)
-                    state.activeTab == MainTab.OWNER && state.ownerUnlocked && state.ownerSubTab != OwnerSubTab.RETURNS ->
-                        viewModel.selectOwnerSubTab(OwnerSubTab.RETURNS)
-                    state.activeTab != MainTab.COUNTER -> viewModel.selectTab(MainTab.COUNTER)
-                }
-            },
-        )
+        ) {
+            feedback.tap()
+            when {
+                state.activeTab == MainTab.OWNER && state.showPinPad -> viewModel.togglePinPad(false)
+                state.activeTab == MainTab.OWNER && state.ownerUnlocked && state.ownerSubTab != OwnerSubTab.RETURNS ->
+                    viewModel.selectOwnerSubTab(OwnerSubTab.RETURNS)
+                state.activeTab != MainTab.COUNTER -> viewModel.selectTab(MainTab.COUNTER)
+            }
+        }
 
         val collapseCounter = rememberOneUiCollapseState()
         val collapseToBuy = rememberOneUiCollapseState()
@@ -621,6 +616,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                             },
                             onInGlassSubpageChange = { inGlassSubpage = it },
                             onClose = viewModel::dismissSheet,
+                            isVisible = showSettings,
                         )
                     }
                 }

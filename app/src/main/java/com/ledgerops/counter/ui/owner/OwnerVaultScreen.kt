@@ -64,6 +64,7 @@ import com.ledgerops.counter.core.database.ShelfEntity
 import com.ledgerops.counter.core.database.StockReturnEntity
 import com.ledgerops.counter.core.database.TabEntryEntity
 import com.ledgerops.counter.core.designsystem.AppBadge
+import com.ledgerops.counter.core.designsystem.AppDangerButton
 import com.ledgerops.counter.core.designsystem.AppIcon
 import com.ledgerops.counter.core.designsystem.AppIconCircleButton
 import com.ledgerops.counter.core.designsystem.AppIcons
@@ -940,21 +941,14 @@ fun ReturnDetailSheet(
             )
 
             if (!confirmDelete) {
-                AppPressScaleBox(
+                AppDangerButton(
+                    text = strings.deleteReturnLabel,
                     onClick = {
                         feedback?.tap()
                         confirmDelete = true
                     },
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(vertical = 4.dp),
-                ) {
-                    AppText(
-                        text = strings.deleteReturnLabel,
-                        style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.danger,
-                    )
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                )
             } else {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     AppTonalPill(
@@ -963,13 +957,12 @@ fun ReturnDetailSheet(
                             feedback?.tap()
                             confirmDelete = false
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).height(48.dp),
                     )
-                    AppTonalPill(
+                    AppDangerButton(
                         text = strings.deleteReturnLabel,
+                        filled = true,
                         onClick = { onDeleteReturn(ret.id) },
-                        containerColor = colors.danger,
-                        contentColor = Color.White,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -1071,14 +1064,14 @@ fun ManageShelvesSheet(
                                     )
                                 }
                                 if (shelves.size > 1) {
-                                    AppTonalPill(
+                                    AppDangerButton(
                                         text = "Remove Shelf",
                                         onClick = {
                                             onDeleteShelf(shelf.id)
                                             editingId = null
                                         },
-                                        containerColor = colors.dangerSoft,
-                                        contentColor = colors.danger,
+                                        height = 44.dp,
+                                        modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
                             }
@@ -1439,21 +1432,14 @@ fun LedgerAdjustSheet(
                         )
 
                         if (!confirmDelete) {
-                            AppPressScaleBox(
+                            AppDangerButton(
+                                text = "Remove Account",
                                 onClick = {
                                     feedback?.tap()
                                     confirmDelete = true
                                 },
-                                modifier = Modifier
-                                    .align(Alignment.CenterHorizontally)
-                                    .padding(top = 4.dp),
-                            ) {
-                                AppText(
-                                    text = "Remove Account",
-                                    style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                                    color = colors.danger,
-                                )
-                            }
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         } else {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 AppTonalPill(
@@ -1462,13 +1448,12 @@ fun LedgerAdjustSheet(
                                         feedback?.tap()
                                         confirmDelete = false
                                     },
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1f).height(48.dp),
                                 )
-                                AppTonalPill(
+                                AppDangerButton(
                                     text = "Remove",
+                                    filled = true,
                                     onClick = { onDeleteParty(sheet.isSupplier, sheet.id) },
-                                    containerColor = colors.danger,
-                                    contentColor = Color.White,
                                     modifier = Modifier.weight(1f),
                                 )
                             }

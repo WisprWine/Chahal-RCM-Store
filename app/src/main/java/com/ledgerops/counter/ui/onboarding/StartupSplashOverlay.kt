@@ -32,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -42,6 +41,9 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
@@ -115,12 +117,14 @@ fun StartupSplashOverlay(
         dismissing = true
         if (onboardingPending) {
             onRevealChrome()
+            onFinished()
+            return
         }
         scope.launch {
-            if (!reducedMotion && !onboardingPending) {
+            if (!reducedMotion) {
                 launch { exitScale.animateTo(1.015f, tween(220, easing = FastOutSlowInEasing)) }
             }
-            exitAlpha.animateTo(0f, tween(if (onboardingPending) 440 else 200, easing = LinearEasing))
+            exitAlpha.animateTo(0f, tween(200, easing = LinearEasing))
             onFinished()
         }
     }
@@ -129,32 +133,39 @@ fun StartupSplashOverlay(
         if (reducedMotion) {
             timeline.snapTo(1f)
             delay(140L)
-            if (onboardingPending) onRevealChrome()
-            exitAlpha.animateTo(0f, tween(150, easing = LinearEasing))
-            onFinished()
+            if (onboardingPending) {
+                onRevealChrome()
+                onFinished()
+            } else {
+                exitAlpha.animateTo(0f, tween(150, easing = LinearEasing))
+                onFinished()
+            }
         } else if (isResumeReplay) {
             timeline.animateTo(1f, tween(durationMillis = 360, easing = FastOutSlowInEasing))
             if (!dismissing) {
                 dismissing = true
-                if (onboardingPending) onRevealChrome()
-                exitAlpha.animateTo(0f, tween(200, easing = LinearEasing))
-                onFinished()
+                if (onboardingPending) {
+                    onRevealChrome()
+                    onFinished()
+                } else {
+                    exitAlpha.animateTo(0f, tween(200, easing = LinearEasing))
+                    onFinished()
+                }
             }
         } else {
             timeline.animateTo(1f, tween(durationMillis = 2200, easing = LinearEasing))
-            delay(60L)
             if (!dismissing) {
                 dismissing = true
                 if (onboardingPending) {
+                    // Hand off seamlessly at zero alpha flash: emblem & title match WelcomeStep 1:1
                     onRevealChrome()
+                    onFinished()
                 } else {
+                    delay(60L)
                     launch { exitScale.animateTo(1.02f, tween(420, easing = silkyEase)) }
+                    exitAlpha.animateTo(0f, tween(380, easing = FastOutSlowInEasing))
+                    onFinished()
                 }
-                exitAlpha.animateTo(
-                    0f,
-                    tween(if (onboardingPending) 460 else 380, easing = FastOutSlowInEasing),
-                )
-                onFinished()
             }
         }
     }
@@ -195,7 +206,8 @@ fun StartupSplashOverlay(
 
     val canvasBg = if (colors.isDark) Color.Black else colors.background
     val particleTint = if (colors.isDark) Color.White else Color(0xFF141413)
-    val glowBase = if (colors.isDark) Color.White.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.42f)
+    val glowBase = if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.40f)
+    var emblemCenter by remember { mutableStateOf<Offset?>(null) }
 
     Box(
         modifier = modifier
@@ -218,46 +230,10 @@ fun StartupSplashOverlay(
         contentAlignment = Alignment.Center,
     ) {
         if (!reducedMotion && !isResumeReplay) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawWithCache {
-                        val cx = size.width / 2f
-                        val cy = if (onboardingPending) {
-                            size.height / 2f - 48.dp.toPx()
-                        } else {
-                            size.height / 2f - 30.dp.toPx()
-                        }
-                        val glowRadius = 128.dp.toPx()
-                        val radialGlow = Brush.radialGradient(
-                            0.0f to glowBase,
-                            0.55f to glowBase.copy(alpha = glowBase.alpha * 0.32f),
-                            1.0f to Color.Transparent,
-                            center = Offset(cx, cy),
-                            radius = glowRadius,
-                        )
-                        onDrawBehind {
-                            val t = timeline.value
-                            val logoPhase = ((t - 0.18f) / 0.44f).coerceIn(0f, 1f)
-                            val logoEase = silkyEase.transform(logoPhase)
-                            if (logoEase > 0.01f) {
-                                drawCircle(
-                                    brush = radialGlow,
-                                    radius = glowRadius,
-                                    center = Offset(cx, cy),
-                                    alpha = logoEase,
-                                )
-                            }
-                        }
-                    },
-            ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
                 val t = timeline.value
-                val cx = size.width / 2f
-                val cy = if (onboardingPending) {
-                    size.height / 2f - 48.dp.toPx()
-                } else {
-                    size.height / 2f - 30.dp.toPx()
-                }
+                val cx = emblemCenter?.x ?: (size.width / 2f)
+                val cy = emblemCenter?.y ?: (size.height / 2f - 30.dp.toPx())
                 val maxSpan = size.minDimension
                 val baseC = 54.dp.toPx()
                 val ripplePhase = ((t - 0.40f) / 0.44f).coerceIn(0f, 1f)
@@ -358,9 +334,34 @@ fun StartupSplashOverlay(
                 },
             ) {
                 Box(
-                    modifier = Modifier.size(if (onboardingPending) 228.dp else 152.dp),
+                    modifier = Modifier
+                        .size(if (onboardingPending) 228.dp else 152.dp)
+                        .onGloballyPositioned { coords ->
+                            emblemCenter = coords.boundsInRoot().center
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(if (onboardingPending) 228.dp else 152.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val logoPhase = ((timeline.value - 0.18f) / 0.44f).coerceIn(0f, 1f)
+                            val logoEase = if (reducedMotion) 1f else silkyEase.transform(logoPhase)
+                            if (logoEase > 0.01f) {
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        0.0f to glowBase,
+                                        1.0f to Color.Transparent,
+                                        center = Offset(size.width / 2f, size.height / 2f),
+                                        radius = size.minDimension * 0.50f,
+                                    ),
+                                    alpha = logoEase,
+                                )
+                            }
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .size(152.dp)
@@ -440,8 +441,9 @@ fun StartupSplashOverlay(
                         text = "Fast counter billing, stock notes, and khata — built for every hand in the shop.",
                         style = AppTheme.typography.body.copy(fontSize = 15.5.sp, lineHeight = 23.sp),
                         color = colors.inkMuted,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier
-                            .fillMaxWidth(0.84f)
+                            .padding(horizontal = 14.dp)
                             .alpha(0f),
                     )
                 }

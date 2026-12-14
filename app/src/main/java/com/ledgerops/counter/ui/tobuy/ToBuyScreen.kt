@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.ledgerops.counter.core.database.ToBuyEntity
 import com.ledgerops.counter.core.designsystem.AppBadge
+import com.ledgerops.counter.core.designsystem.AppDangerButton
 import com.ledgerops.counter.core.designsystem.AppIcon
 import com.ledgerops.counter.core.designsystem.AppIcons
 import com.ledgerops.counter.core.designsystem.AppPressScaleBox
@@ -290,21 +291,14 @@ fun ToBuyDetailSheet(
             )
 
             if (!confirmDelete) {
-                AppPressScaleBox(
+                AppDangerButton(
+                    text = strings.deleteNoteLabel,
                     onClick = {
                         feedback?.tap()
                         confirmDelete = true
                     },
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(vertical = 4.dp),
-                ) {
-                    AppText(
-                        text = strings.deleteNoteLabel,
-                        style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.danger,
-                    )
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                )
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -316,13 +310,12 @@ fun ToBuyDetailSheet(
                             feedback?.tap()
                             confirmDelete = false
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).height(48.dp),
                     )
-                    AppTonalPill(
+                    AppDangerButton(
                         text = strings.deleteNoteLabel,
+                        filled = true,
                         onClick = { onDeleteNote(entry.id) },
-                        containerColor = colors.danger,
-                        contentColor = Color.White,
                         modifier = Modifier.weight(1f),
                     )
                 }

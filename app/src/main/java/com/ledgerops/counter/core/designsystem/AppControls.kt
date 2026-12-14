@@ -1,6 +1,7 @@
 package com.ledgerops.counter.core.designsystem
 
 import android.view.SoundEffectConstants
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
@@ -98,9 +99,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -231,31 +229,95 @@ fun AppPrimaryButton(
     val bg = containerColor ?: colors.primary
     val fg = contentColor ?: colors.primaryInk
     val shape = CircleShape
+    if (enabled) {
+        AppPressScaleBox(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = modifier
+                .height(height)
+                .clip(shape)
+                .background(bg)
+                .padding(horizontal = 20.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (icon != null) {
+                    AppIcon(imageVector = icon, tint = fg, size = 18.dp)
+                }
+                AppText(
+                    text = text,
+                    style = AppTheme.typography.button,
+                    color = fg,
+                    maxLines = 1,
+                )
+            }
+        }
+    } else {
+        AppPressScaleBox(
+            onClick = onClick,
+            enabled = false,
+            modifier = modifier
+                .height(height)
+                .clip(shape)
+                .background(colors.surfaceSubtle)
+                .border(0.6.dp, colors.cardBorder, shape)
+                .padding(horizontal = 20.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (icon != null) {
+                    AppIcon(imageVector = icon, tint = colors.inkMuted, size = 18.dp)
+                }
+                AppText(
+                    text = text,
+                    style = AppTheme.typography.button,
+                    color = colors.inkMuted,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** Tactile pill button for destructive actions (Delete / Remove / Sign Out) — never bare floating text. */
+@Composable
+fun AppDangerButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = AppIcons.Trash,
+    filled: Boolean = false,
+    height: Dp = 48.dp,
+) {
+    val colors = AppTheme.colors
+    val shape = CircleShape
+    val bg = if (filled) colors.danger else colors.dangerSoft
+    val fg = if (filled) Color.White else colors.danger
+    val borderColor = if (filled) colors.danger else colors.danger.copy(alpha = if (colors.isDark) 0.34f else 0.24f)
     AppPressScaleBox(
         onClick = onClick,
-        enabled = enabled,
         modifier = modifier
             .height(height)
             .clip(shape)
-            .background(if (enabled) bg else colors.surfaceSubtle)
-            .border(
-                width = 0.6.dp,
-                color = if (enabled) Color.Transparent else colors.cardBorder,
-                shape = shape,
-            )
-            .padding(horizontal = 20.dp),
+            .background(bg)
+            .border(0.75.dp, borderColor, shape)
+            .padding(horizontal = 18.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (icon != null) {
-                AppIcon(imageVector = icon, tint = if (enabled) fg else colors.inkMuted, size = 18.dp)
+                AppIcon(imageVector = icon, tint = fg, size = 16.dp)
             }
             AppText(
                 text = text,
-                style = AppTheme.typography.button,
-                color = if (enabled) fg else colors.inkMuted,
+                style = AppTheme.typography.button.copy(fontSize = 14.5.sp),
+                color = fg,
                 maxLines = 1,
             )
         }
@@ -894,15 +956,12 @@ fun AppSheetOverlay(
         label = "sheetBottomFade",
     )
 
-    val sheetBackState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
-    NavigationBackHandler(
-        state = sheetBackState,
-        isBackEnabled = visible,
-        onBackCompleted = {
+    if (visible) {
+        BackHandler(enabled = true) {
             feedback?.tap()
             onDismiss()
-        },
-    )
+        }
+    }
 
     LaunchedEffect(visible) {
         if (!visible) {
