@@ -93,6 +93,7 @@ import com.ledgerops.counter.core.designsystem.AppText
 import com.ledgerops.counter.core.designsystem.AppTextField
 import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
+import com.ledgerops.counter.core.designsystem.LocalAppFeedback
 import com.ledgerops.counter.core.designsystem.RollingCounterText
 import com.ledgerops.counter.core.designsystem.directionalSlideTransform
 import com.ledgerops.counter.core.designsystem.fullBleedHorizontal
@@ -133,6 +134,7 @@ fun CounterScreen(
 ) {
     val colors = AppTheme.colors
     val strings = AppTheme.strings
+    val feedback = LocalAppFeedback.current
 
     val q = searchQuery.trim().lowercase()
     val filteredItems = remember(allItems, selectedShelfId, q) {
@@ -197,7 +199,10 @@ fun CounterScreen(
                     trailing = if (searchQuery.isNotEmpty()) {
                         {
                             AppPressScaleBox(
-                                onClick = { onSearchChange("") },
+                                onClick = {
+                                    feedback?.tap()
+                                    onSearchChange("")
+                                },
                                 modifier = Modifier.size(28.dp),
                             ) {
                                 AppIcon(imageVector = AppIcons.Close, tint = colors.inkMuted, size = 15.dp)
@@ -629,6 +634,7 @@ private fun TallBleedCounterCard(
 ) {
     val colors = AppTheme.colors
     val strings = AppTheme.strings
+    val feedback = LocalAppFeedback.current
     val item = entry.item
     val minPrice = remember(entry) {
         when (item.pricingType) {

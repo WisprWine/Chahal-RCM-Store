@@ -68,10 +68,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -645,12 +648,6 @@ class OneUiScrollCollapseState(
     }
 }
 
-@Composable
-fun rememberOneUiCollapseState(collapseRangeDp: Dp = 156.dp): OneUiScrollCollapseState {
-    val maxPx = with(LocalDensity.current) { collapseRangeDp.toPx() }
-    return remember(maxPx) { OneUiScrollCollapseState(maxPx) }
-}
-
 /**
  * Domchat OneUI Collapsing Centered Header:
  * - Spacious 27% screen height expanded area matching Domchat Character/JAI Hub
@@ -885,6 +882,17 @@ fun AppSheetOverlay(
     val feedback = LocalAppFeedback.current
     val scope = rememberCoroutineScope()
     val dragY = remember { Animatable(0f) }
+    val sheetScrollState = rememberScrollState()
+    val topFadeAlpha by animateFloatAsState(
+        targetValue = if (scrollable && sheetScrollState.canScrollBackward) 1f else 0f,
+        animationSpec = tween(durationMillis = 150),
+        label = "sheetTopFade",
+    )
+    val bottomFadeAlpha by animateFloatAsState(
+        targetValue = if (scrollable && sheetScrollState.canScrollForward) 1f else 0f,
+        animationSpec = tween(durationMillis = 150),
+        label = "sheetBottomFade",
+    )
 
     val sheetBackState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
     NavigationBackHandler(
@@ -897,7 +905,10 @@ fun AppSheetOverlay(
     )
 
     LaunchedEffect(visible) {
-        if (!visible) dragY.snapTo(0f)
+        if (!visible) {
+            dragY.snapTo(0f)
+            sheetScrollState.scrollTo(0)
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -991,7 +1002,36 @@ fun AppSheetOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 590.dp)
-                        .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                        .then(
+                            if (scrollable) {
+                                Modifier
+                                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                    .drawWithContent {
+                                        drawContent()
+                                        val h = size.height
+                                        if (h > 1f) {
+                                            val topPx = (28.dp.toPx() * topFadeAlpha).coerceAtMost(h * 0.25f)
+                                            val botPx = (18.dp.toPx() * bottomFadeAlpha).coerceAtMost(h * 0.20f)
+                                            val topFrac = (topPx / h).coerceIn(0f, 0.25f)
+                                            val botFrac = (botPx / h).coerceIn(0f, 0.20f)
+                                            if (topFrac > 0.002f || botFrac > 0.002f) {
+                                                drawRect(
+                                                    brush = Brush.verticalGradient(
+                                                        0.0f to if (topFrac > 0.002f) Color.Transparent else Color.Black,
+                                                        topFrac.coerceAtLeast(0.001f) to Color.Black,
+                                                        (1f - botFrac).coerceAtLeast(topFrac + 0.01f).coerceAtMost(0.999f) to Color.Black,
+                                                        1.0f to if (botFrac > 0.002f) Color.Transparent else Color.Black,
+                                                    ),
+                                                    blendMode = BlendMode.DstIn,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    .verticalScroll(sheetScrollState)
+                            } else {
+                                Modifier
+                            },
+                        ),
                     content = content,
                 )
             }

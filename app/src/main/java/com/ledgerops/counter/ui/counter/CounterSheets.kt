@@ -679,7 +679,6 @@ fun CheckoutSheet(
                                             val selected = !customCashOpen && sheet.cashReceived == amt
                                             AppPressScaleBox(
                                                 onClick = {
-                                                    feedback?.tap()
                                                     customCashOpen = false
                                                     onUpdateSheet { it.copy(cashReceived = amt) }
                                                 },
@@ -816,10 +815,7 @@ fun CheckoutSheet(
                                                         label = "khataCheckScale",
                                                     )
                                                     AppPressScaleBox(
-                                                        onClick = {
-                                                            feedback?.tap()
-                                                            onUpdateSheet { it.copy(selectedCustomerId = customer.id) }
-                                                        },
+                                                        onClick = { onUpdateSheet { it.copy(selectedCustomerId = customer.id) } },
                                                         scaleOnPress = 0.985f,
                                                         modifier = Modifier
                                                             .fillMaxWidth()
@@ -859,25 +855,12 @@ fun CheckoutSheet(
                                                                 modifier = Modifier.weight(1f),
                                                                 verticalArrangement = Arrangement.spacedBy(3.dp),
                                                             ) {
-                                                                Row(
-                                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                                    verticalAlignment = Alignment.CenterVertically,
-                                                                ) {
-                                                                    AppText(
-                                                                        text = customer.name,
-                                                                        style = AppTheme.typography.bodyBold,
-                                                                        color = colors.ink,
-                                                                        maxLines = 1,
-                                                                    )
-                                                                    if (customer.notebookPage.isNotBlank()) {
-                                                                        AppBadge(
-                                                                            text = customer.notebookPage,
-                                                                            color = if (colors.isDark) Color.Black else colors.surfaceSubtle,
-                                                                            textColor = colors.inkMuted,
-                                                                            glassBorder = true,
-                                                                        )
-                                                                    }
-                                                                }
+                                                                AppText(
+                                                                    text = customer.name,
+                                                                    style = AppTheme.typography.bodyBold,
+                                                                    color = colors.ink,
+                                                                    maxLines = 1,
+                                                                )
                                                                 if (customer.note.isNotBlank()) {
                                                                     AppText(
                                                                         text = customer.note,
@@ -890,13 +873,21 @@ fun CheckoutSheet(
 
                                                             Column(
                                                                 horizontalAlignment = Alignment.End,
-                                                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                                verticalArrangement = Arrangement.spacedBy(3.dp),
                                                             ) {
                                                                 AppText(
                                                                     text = if (customer.balance > 0) "₹${customer.balance}" else strings.settled,
                                                                     style = AppTheme.typography.priceTabular,
                                                                     color = if (customer.balance > 0) colors.secondary else colors.price,
                                                                 )
+                                                                if (customer.notebookPage.isNotBlank()) {
+                                                                    AppBadge(
+                                                                        text = customer.notebookPage,
+                                                                        color = if (colors.isDark) Color.Black else colors.surfaceSubtle,
+                                                                        textColor = colors.inkMuted,
+                                                                        glassBorder = true,
+                                                                    )
+                                                                }
                                                                 AnimatedVisibility(
                                                                     visible = chosen && basketTotal > 0,
                                                                     enter = fadeIn(tween(160)) + expandVertically(tween(160)),
@@ -1329,14 +1320,10 @@ private fun SaleCompletionHero(
         }
 
         // Act 4: Tactile Next Customer pill gliding up into thumb reach
-        val heroFeedback = LocalAppFeedback.current
         AppPrimaryButton(
             text = strings.nextCustomer,
             icon = AppIcons.ArrowRight,
-            onClick = {
-                heroFeedback?.tap()
-                onDoneReset()
-            },
+            onClick = onDoneReset,
             height = 56.dp,
             modifier = Modifier
                 .fillMaxWidth()

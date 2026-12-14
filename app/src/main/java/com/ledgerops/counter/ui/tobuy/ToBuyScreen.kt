@@ -344,6 +344,7 @@ fun SnapToBuySheet(
         if (sheet == null) return@AppSheetOverlay
         val colors = AppTheme.colors
         val strings = AppTheme.strings
+        val feedback = LocalAppFeedback.current
 
         AppSheetHeader(title = strings.addToBuyTitle, closeLabel = strings.close, onClose = onDismiss)
 
@@ -390,7 +391,10 @@ fun SnapToBuySheet(
                 listOf(strings.tagLowStock, strings.tagCustomerAsked, strings.tagUrgent).forEach { tag ->
                     val active = sheet.tag == tag
                     AppPressScaleBox(
-                        onClick = { onUpdate { it.copy(tag = tag) } },
+                        onClick = {
+                            feedback?.tap()
+                            onUpdate { it.copy(tag = tag) }
+                        },
                         modifier = Modifier
                             .appGlassSurface(
                                 shape = CircleShape,

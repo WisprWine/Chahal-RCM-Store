@@ -264,6 +264,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
         var showStartupSplash by rememberSaveable { mutableStateOf(true) }
         var splashIteration by remember { mutableIntStateOf(1) }
         var splashIsResumeReplay by remember { mutableStateOf(false) }
+        var splashRevealingChrome by remember { mutableStateOf(false) }
         var onboardingReplayKey by remember { mutableIntStateOf(0) }
         var wasAppInBackground by remember { mutableStateOf(false) }
         val lifecycleOwner = LocalLifecycleOwner.current
@@ -281,6 +282,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                 suppressNextResumeSplash = false
                             } else {
                                 splashIsResumeReplay = true
+                                splashRevealingChrome = false
                                 splashIteration += 1
                                 showStartupSplash = true
                             }
@@ -598,44 +600,20 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     ) {
                         UnifiedSettingsScreen(
                             state = state,
-                            onSetTheme = {
-                                feedback.tap()
-                                viewModel.setTheme(it)
-                            },
-                            onSetLanguage = {
-                                feedback.tap()
-                                viewModel.setLanguage(it)
-                            },
+                            onSetTheme = viewModel::setTheme,
+                            onSetLanguage = viewModel::setLanguage,
                             onSetSound = viewModel::setSoundEnabled,
                             onUpdateGlassConfig = viewModel::updateGlassConfig,
                             onResetGlassConfig = viewModel::resetGlassConfig,
-                            onAddShelf = {
-                                feedback.confirm()
-                                viewModel.addShelf(it)
-                            },
-                            onMoveShelf = { idx, delta ->
-                                feedback.tap()
-                                viewModel.moveShelf(idx, delta)
-                            },
-                            onPopulateMockData = {
-                                feedback.confirm()
-                                viewModel.populateMockData()
-                            },
-                            onSwitchLocalRole = {
-                                feedback.tap()
-                                viewModel.switchLocalRole(it)
-                            },
-                            onSwitchAccount = {
-                                feedback.tap()
-                                viewModel.openOnboarding()
-                            },
-                            onSignOut = {
-                                feedback.undo()
-                                viewModel.signOut()
-                            },
+                            onAddShelf = viewModel::addShelf,
+                            onMoveShelf = viewModel::moveShelf,
+                            onPopulateMockData = viewModel::populateMockData,
+                            onSwitchLocalRole = viewModel::switchLocalRole,
+                            onSwitchAccount = viewModel::openOnboarding,
+                            onSignOut = viewModel::signOut,
                             onReplayOnboarding = {
-                                feedback.tap()
                                 splashIsResumeReplay = false
+                                splashRevealingChrome = false
                                 splashIteration += 1
                                 showStartupSplash = true
                                 onboardingReplayKey += 1
@@ -1210,7 +1188,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                         authBusy = state.authBusy,
                         authError = state.authError,
                         authNotice = state.authNotice,
-                        splashActive = showStartupSplash,
+                        splashActive = showStartupSplash && !splashRevealingChrome,
                         onSetLanguage = viewModel::setLanguage,
                         onClearAuthFeedback = viewModel::clearAuthFeedback,
                         onContinueOffline = { role, name, code, preload ->
@@ -1231,6 +1209,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     visible = showStartupSplash,
                     onboardingPending = !state.prefs.onboardingCompleted,
                     isResumeReplay = splashIsResumeReplay,
+                    onRevealChrome = { splashRevealingChrome = true },
                     onFinished = { showStartupSplash = false },
                 )
             }

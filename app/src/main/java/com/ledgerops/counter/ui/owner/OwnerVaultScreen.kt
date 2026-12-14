@@ -796,11 +796,24 @@ private fun LedgerPartyRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                AppText(text = title, style = AppTheme.typography.bodyBold, maxLines = 1)
+                if (subtitle.isNotBlank()) {
+                    AppText(text = subtitle, style = AppTheme.typography.label, color = colors.inkMuted, maxLines = 1)
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    AppText(text = title, style = AppTheme.typography.bodyBold, maxLines = 1)
+                    AppText(
+                        text = if (balance > 0) "₹$balance" else settledText,
+                        style = AppTheme.typography.priceTabular,
+                        color = balanceColor,
+                    )
                     if (notebookPage.isNotBlank()) {
                         AppBadge(
                             text = notebookPage,
@@ -810,19 +823,6 @@ private fun LedgerPartyRow(
                         )
                     }
                 }
-                if (subtitle.isNotBlank()) {
-                    AppText(text = subtitle, style = AppTheme.typography.label, color = colors.inkMuted, maxLines = 1)
-                }
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AppText(
-                    text = if (balance > 0) "₹$balance" else settledText,
-                    style = AppTheme.typography.priceTabular,
-                    color = balanceColor,
-                )
                 AppIcon(imageVector = AppIcons.ChevronRight, tint = colors.inkSubtle, size = 15.dp)
             }
         }
@@ -855,6 +855,7 @@ fun ReturnDetailSheet(
         val ret = sheet?.entry ?: return@AppSheetOverlay
         val colors = AppTheme.colors
         val strings = AppTheme.strings
+        val feedback = LocalAppFeedback.current
         var confirmDelete by remember(ret.id) { mutableStateOf(false) }
         val timeText = remember(ret.createdAt) {
             DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(ret.createdAt))
@@ -940,7 +941,10 @@ fun ReturnDetailSheet(
 
             if (!confirmDelete) {
                 AppPressScaleBox(
-                    onClick = { confirmDelete = true },
+                    onClick = {
+                        feedback?.tap()
+                        confirmDelete = true
+                    },
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
                         .padding(vertical = 4.dp),
@@ -953,7 +957,14 @@ fun ReturnDetailSheet(
                 }
             } else {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AppTonalPill(text = strings.cancel, onClick = { confirmDelete = false }, modifier = Modifier.weight(1f))
+                    AppTonalPill(
+                        text = strings.cancel,
+                        onClick = {
+                            feedback?.tap()
+                            confirmDelete = false
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                     AppTonalPill(
                         text = strings.deleteReturnLabel,
                         onClick = { onDeleteReturn(ret.id) },
@@ -981,6 +992,7 @@ fun ManageShelvesSheet(
     AppSheetOverlay(visible = visible, onDismiss = onDismiss) {
         val colors = AppTheme.colors
         val strings = AppTheme.strings
+        val feedback = LocalAppFeedback.current
         var shelfNameText by remember(visible) { mutableStateOf("") }
         var editingId by remember(visible) { mutableStateOf<String?>(null) }
         var editingName by remember(visible) { mutableStateOf("") }
@@ -1005,6 +1017,7 @@ fun ManageShelvesSheet(
                         ) {
                             AppPressScaleBox(
                                 onClick = {
+                                    feedback?.tap()
                                     if (editingId == shelf.id) {
                                         editingId = null
                                     } else {
@@ -1116,6 +1129,7 @@ fun SnapReturnSheet(
         if (sheet == null) return@AppSheetOverlay
         val colors = AppTheme.colors
         val strings = AppTheme.strings
+        val feedback = LocalAppFeedback.current
 
         AppSheetHeader(title = strings.logReturnTitle, closeLabel = strings.close, onClose = onDismiss)
 
@@ -1162,7 +1176,10 @@ fun SnapReturnSheet(
                 listOf(strings.reasonDamaged, strings.reasonExpired, strings.reasonWrongItem).forEach { reason ->
                     val active = sheet.reason == reason
                     AppPressScaleBox(
-                        onClick = { onUpdate { it.copy(reason = reason) } },
+                        onClick = {
+                            feedback?.tap()
+                            onUpdate { it.copy(reason = reason) }
+                        },
                         modifier = Modifier
                             .appGlassSurface(
                                 shape = CircleShape,

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
@@ -90,6 +92,7 @@ fun StartupSplashOverlay(
     visible: Boolean,
     onboardingPending: Boolean = false,
     isResumeReplay: Boolean = false,
+    onRevealChrome: () -> Unit = {},
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -110,11 +113,14 @@ fun StartupSplashOverlay(
     fun triggerSmoothDismiss() {
         if (dismissing) return
         dismissing = true
+        if (onboardingPending) {
+            onRevealChrome()
+        }
         scope.launch {
             if (!reducedMotion && !onboardingPending) {
                 launch { exitScale.animateTo(1.015f, tween(220, easing = FastOutSlowInEasing)) }
             }
-            exitAlpha.animateTo(0f, tween(if (onboardingPending) 420 else 200, easing = LinearEasing))
+            exitAlpha.animateTo(0f, tween(if (onboardingPending) 440 else 200, easing = LinearEasing))
             onFinished()
         }
     }
@@ -123,26 +129,30 @@ fun StartupSplashOverlay(
         if (reducedMotion) {
             timeline.snapTo(1f)
             delay(140L)
+            if (onboardingPending) onRevealChrome()
             exitAlpha.animateTo(0f, tween(150, easing = LinearEasing))
             onFinished()
         } else if (isResumeReplay) {
             timeline.animateTo(1f, tween(durationMillis = 360, easing = FastOutSlowInEasing))
             if (!dismissing) {
                 dismissing = true
+                if (onboardingPending) onRevealChrome()
                 exitAlpha.animateTo(0f, tween(200, easing = LinearEasing))
                 onFinished()
             }
         } else {
             timeline.animateTo(1f, tween(durationMillis = 2200, easing = LinearEasing))
-            delay(90L)
+            delay(60L)
             if (!dismissing) {
                 dismissing = true
-                if (!onboardingPending) {
+                if (onboardingPending) {
+                    onRevealChrome()
+                } else {
                     launch { exitScale.animateTo(1.02f, tween(420, easing = silkyEase)) }
                 }
                 exitAlpha.animateTo(
                     0f,
-                    tween(if (onboardingPending) 520 else 380, easing = FastOutSlowInEasing),
+                    tween(if (onboardingPending) 460 else 380, easing = FastOutSlowInEasing),
                 )
                 onFinished()
             }
@@ -213,7 +223,11 @@ fun StartupSplashOverlay(
                     .fillMaxSize()
                     .drawWithCache {
                         val cx = size.width / 2f
-                        val cy = size.height / 2f - 30.dp.toPx()
+                        val cy = if (onboardingPending) {
+                            size.height / 2f - 48.dp.toPx()
+                        } else {
+                            size.height / 2f - 30.dp.toPx()
+                        }
                         val glowRadius = 128.dp.toPx()
                         val radialGlow = Brush.radialGradient(
                             0.0f to glowBase,
@@ -239,7 +253,11 @@ fun StartupSplashOverlay(
             ) {
                 val t = timeline.value
                 val cx = size.width / 2f
-                val cy = size.height / 2f - 30.dp.toPx()
+                val cy = if (onboardingPending) {
+                    size.height / 2f - 48.dp.toPx()
+                } else {
+                    size.height / 2f - 30.dp.toPx()
+                }
                 val maxSpan = size.minDimension
                 val baseC = 54.dp.toPx()
                 val ripplePhase = ((t - 0.40f) / 0.44f).coerceIn(0f, 1f)
@@ -301,10 +319,7 @@ fun StartupSplashOverlay(
             }
         }
 
-        val yLiftDp = if (onboardingPending) -24.dp else 0.dp
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
             modifier = Modifier
                 .fillMaxSize()
                 .then(
@@ -312,8 +327,8 @@ fun StartupSplashOverlay(
                         Modifier
                             .statusBarsPadding()
                             .navigationBarsPadding()
+                            .imePadding()
                             .padding(horizontal = 24.dp)
-                            .padding(top = 66.dp, bottom = 144.dp)
                     } else {
                         Modifier
                     },
@@ -321,88 +336,119 @@ fun StartupSplashOverlay(
                 .graphicsLayer {
                     if (!onboardingPending) {
                         translationY = lerp(0f, -14.dp.toPx(), (1f - exitAlpha.value).coerceIn(0f, 1f))
-                    } else {
-                        translationY = yLiftDp.toPx() * 0f
                     }
                 },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
             if (onboardingPending) {
-                Spacer(Modifier.height(38.dp))
+                Spacer(Modifier.height(64.dp))
             }
-            Box(
-                modifier = Modifier
-                    .size(152.dp)
-                    .graphicsLayer {
-                        val logoPhase = ((timeline.value - 0.18f) / 0.44f).coerceIn(0f, 1f)
-                        val logoEase = if (reducedMotion) 1f else silkyEase.transform(logoPhase)
-                        alpha = logoEase
-                        val sc = if (reducedMotion) 1f else lerp(0.84f, 1f, logoEase)
-                        scaleX = sc
-                        scaleY = sc
-                        compositingStrategy = CompositingStrategy.Offscreen
-                    }
-                    .drawWithContent {
-                        drawContent()
-                        if (!reducedMotion) {
-                            val sheenPhase = ((timeline.value - 0.42f) / 0.38f).coerceIn(0f, 1f)
-                            if (sheenPhase > 0.01f && sheenPhase < 0.99f) {
-                                val bandW = size.width * 0.36f
-                                val sweepX = lerp(-bandW, size.width + bandW, sheenPhase)
-                                val glintAlpha = sin(sheenPhase * PI.toFloat()) * (if (colors.isDark) 0.42f else 0.50f)
-                                drawRect(
-                                    brush = Brush.linearGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            Color.White.copy(alpha = glintAlpha),
-                                            Color.Transparent,
-                                        ),
-                                        start = Offset(sweepX - bandW, 0f),
-                                        end = Offset(sweepX + bandW, size.height),
-                                    ),
-                                    blendMode = BlendMode.SrcAtop,
-                                )
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = if (onboardingPending) {
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(bottom = 24.dp)
+                } else {
+                    Modifier.fillMaxWidth()
+                },
+            ) {
+                Box(
+                    modifier = Modifier.size(if (onboardingPending) 228.dp else 152.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(152.dp)
+                            .graphicsLayer {
+                                val logoPhase = ((timeline.value - 0.18f) / 0.44f).coerceIn(0f, 1f)
+                                val logoEase = if (reducedMotion) 1f else silkyEase.transform(logoPhase)
+                                alpha = logoEase
+                                val sc = if (reducedMotion) 1f else lerp(0.84f, 1f, logoEase)
+                                scaleX = sc
+                                scaleY = sc
+                                compositingStrategy = CompositingStrategy.Offscreen
                             }
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                AsyncImage(
-                    model = R.drawable.chahal_emblem,
-                    contentDescription = strings.storeName,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                            .drawWithContent {
+                                drawContent()
+                                if (!reducedMotion) {
+                                    val sheenPhase = ((timeline.value - 0.42f) / 0.38f).coerceIn(0f, 1f)
+                                    if (sheenPhase > 0.01f && sheenPhase < 0.99f) {
+                                        val bandW = size.width * 0.36f
+                                        val sweepX = lerp(-bandW, size.width + bandW, sheenPhase)
+                                        val glintAlpha = sin(sheenPhase * PI.toFloat()) * (if (colors.isDark) 0.42f else 0.50f)
+                                        drawRect(
+                                            brush = Brush.linearGradient(
+                                                colors = listOf(
+                                                    Color.Transparent,
+                                                    Color.White.copy(alpha = glintAlpha),
+                                                    Color.Transparent,
+                                                ),
+                                                start = Offset(sweepX - bandW, 0f),
+                                                end = Offset(sweepX + bandW, size.height),
+                                            ),
+                                            blendMode = BlendMode.SrcAtop,
+                                        )
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AsyncImage(
+                            model = R.drawable.chahal_emblem,
+                            contentDescription = strings.storeName,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                Box(
+                    modifier = Modifier
+                        .clipToBounds()
+                        .padding(vertical = 2.dp),
+                ) {
+                    AppText(
+                        text = strings.storeName,
+                        style = AppTheme.typography.displayHero.copy(
+                            fontSize = 44.sp,
+                            lineHeight = 48.sp,
+                            letterSpacing = (-0.3).sp,
+                        ),
+                        color = colors.ink,
+                        modifier = Modifier.graphicsLayer {
+                            val titlePhase = ((timeline.value - 0.46f) / 0.36f).coerceIn(0f, 1f)
+                            val titleEase = if (reducedMotion) 1f else silkyEase.transform(titlePhase)
+                            alpha = titleEase
+                            if (!reducedMotion) {
+                                translationY = lerp(34.dp.toPx(), 0f, titleEase)
+                                scaleX = lerp(1.06f, 1f, titleEase)
+                            }
+                        },
+                    )
+                }
+
+                if (onboardingPending) {
+                    Spacer(Modifier.height(12.dp))
+                    AppText(
+                        text = "Fast counter billing, stock notes, and khata — built for every hand in the shop.",
+                        style = AppTheme.typography.body.copy(fontSize = 15.5.sp, lineHeight = 23.sp),
+                        color = colors.inkMuted,
+                        modifier = Modifier
+                            .fillMaxWidth(0.84f)
+                            .alpha(0f),
+                    )
+                }
             }
 
-            Spacer(Modifier.height(14.dp))
-
-            Box(
-                modifier = Modifier
-                    .clipToBounds()
-                    .padding(vertical = 2.dp),
-            ) {
-                AppText(
-                    text = strings.storeName,
-                    style = AppTheme.typography.displayHero.copy(
-                        fontSize = 44.sp,
-                        lineHeight = 48.sp,
-                        letterSpacing = (-0.3).sp,
-                    ),
-                    color = colors.ink,
-                    modifier = Modifier.graphicsLayer {
-                        val titlePhase = ((timeline.value - 0.46f) / 0.36f).coerceIn(0f, 1f)
-                        val titleEase = if (reducedMotion) 1f else silkyEase.transform(titlePhase)
-                        alpha = titleEase
-                        if (!reducedMotion) {
-                            translationY = lerp(34.dp.toPx(), 0f, titleEase)
-                            scaleX = lerp(1.06f, 1f, titleEase)
-                        }
-                    },
-                )
-            }
             if (onboardingPending) {
-                // Pixel-exact invisible match to WelcomeStep's 38.dp emblem padding + 58.dp tagline slot
-                Spacer(Modifier.height(96.dp))
+                Spacer(Modifier.height(128.dp))
             }
         }
     }

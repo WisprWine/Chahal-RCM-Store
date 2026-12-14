@@ -310,7 +310,10 @@ fun AddEditItemSheet(
                                         )
                                         if (variantRows.size > 1) {
                                             AppPressScaleBox(
-                                                onClick = { variantRows.removeAt(idx) },
+                                                onClick = {
+                                                    feedback?.undo()
+                                                    variantRows.removeAt(idx)
+                                                },
                                                 modifier = Modifier
                                                     .size(34.dp)
                                                     .appGlassSurface(shape = CircleShape),
@@ -328,7 +331,10 @@ fun AddEditItemSheet(
                                 }
                                 AppTonalPill(
                                     text = strings.addVariantRow,
-                                    onClick = { variantRows.add("" to "") },
+                                    onClick = {
+                                        feedback?.tap()
+                                        variantRows.add("" to "")
+                                    },
                                 )
                             }
                         }
@@ -478,7 +484,10 @@ fun AddEditItemSheet(
             if (existing != null) {
                 if (!confirmDelete) {
                     AppPressScaleBox(
-                        onClick = { confirmDelete = true },
+                        onClick = {
+                            feedback?.tap()
+                            confirmDelete = true
+                        },
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
                             .padding(vertical = 4.dp),
@@ -502,7 +511,10 @@ fun AddEditItemSheet(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             AppTonalPill(
                                 text = strings.cancel,
-                                onClick = { confirmDelete = false },
+                                onClick = {
+                                    feedback?.tap()
+                                    confirmDelete = false
+                                },
                                 containerColor = colors.surface,
                                 contentColor = colors.ink,
                             )

@@ -176,12 +176,12 @@ fun OnboardingScreen(
                 .imePadding()
                 .padding(horizontal = 24.dp),
         ) {
-            // Consistent Top Bar
+            // Consistent Fixed-Height Top Bar (identical 64.dp across steps)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .graphicsLayer { alpha = chromeAlpha }
-                    .padding(top = 14.dp, bottom = 12.dp),
+                    .height(64.dp)
+                    .graphicsLayer { alpha = chromeAlpha },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -303,10 +303,11 @@ fun OnboardingScreen(
                 }
             }
 
-            // Fixed-height bottom footer across ALL steps (no height delta between steps!)
+            // Fixed-height bottom footer across ALL steps (128.dp exact across all steps)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(128.dp)
                     .graphicsLayer { alpha = chromeAlpha }
                     .padding(top = 12.dp, bottom = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -453,7 +454,11 @@ private fun WelcomeStep(chromeAlpha: Float) {
 
         AppText(
             text = strings.storeName,
-            style = AppTheme.typography.displayHero.copy(fontSize = 44.sp, lineHeight = 48.sp),
+            style = AppTheme.typography.displayHero.copy(
+                fontSize = 44.sp,
+                lineHeight = 48.sp,
+                letterSpacing = (-0.3).sp,
+            ),
             textAlign = TextAlign.Center,
         )
 
