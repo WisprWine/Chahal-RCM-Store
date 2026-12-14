@@ -84,7 +84,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -555,6 +557,7 @@ fun <T> GlidingSegmentedTabs(
     selected: T,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    onSelectWithOrigin: ((T, Offset) -> Unit)? = null,
 ) {
     val colors = AppTheme.colors
     val view = LocalView.current
@@ -603,14 +606,23 @@ fun <T> GlidingSegmentedTabs(
             items.forEach { (key, label) ->
                 val active = key == selected
                 val activeInk = if (colors.isDark) colors.primaryInk else colors.ink
+                var centerOffset by remember(key) { mutableStateOf<Offset?>(null) }
                 AppPressScaleBox(
                     onClick = {
-                        if (!active) feedback?.tap()
-                        onSelect(key)
+                        val origin = centerOffset
+                        if (onSelectWithOrigin != null && origin != null) {
+                            onSelectWithOrigin(key, origin)
+                        } else {
+                            if (!active) feedback?.tap()
+                            onSelect(key)
+                        }
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(36.dp),
+                        .height(36.dp)
+                        .onGloballyPositioned { coords ->
+                            centerOffset = coords.boundsInRoot().center
+                        },
                 ) {
                     AppText(
                         text = label,

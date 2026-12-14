@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,11 +32,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +68,7 @@ import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
 import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
 import com.ledgerops.counter.core.designsystem.LocalAppFeedback
+import com.ledgerops.counter.core.designsystem.LocalThemeMorph
 import com.ledgerops.counter.core.designsystem.OneUiCollapsingScaffold
 import com.ledgerops.counter.core.designsystem.ThemePreference
 import com.ledgerops.counter.core.designsystem.appGlassSurface
@@ -253,10 +258,7 @@ fun UnifiedSettingsScreen(
                     SettingsPage.LIQUID_GLASS -> SettingsLiquidGlassContent(
                         config = state.prefs.glassConfig,
                         onUpdateConfig = onUpdateGlassConfig,
-                        onSetTheme = { pref ->
-                            feedback?.tap()
-                            onSetTheme(pref)
-                        },
+                        onSetTheme = onSetTheme,
                     )
                     SettingsPage.SHOP -> SettingsShopContent(
                         state = state,
@@ -531,6 +533,9 @@ private fun SettingsAppearanceContent(
 ) {
     val colors = AppTheme.colors
     val strings = AppTheme.strings
+    val feedback = LocalAppFeedback.current
+    val themeMorph = LocalThemeMorph.current
+    val systemDark = isSystemInDarkTheme()
 
     AppSettingsGroup(title = "THEME") {
         Column(
@@ -547,6 +552,20 @@ private fun SettingsAppearanceContent(
                 ),
                 selected = state.prefs.theme,
                 onSelect = onSetTheme,
+                onSelectWithOrigin = { pref, origin ->
+                    if (themeMorph != null) {
+                        themeMorph.trigger(
+                            targetPref = pref,
+                            currentIsDark = colors.isDark,
+                            systemIsDark = systemDark,
+                            origin = origin,
+                            feedback = feedback,
+                            onCommit = onSetTheme,
+                        )
+                    } else {
+                        onSetTheme(pref)
+                    }
+                },
             )
         }
     }
@@ -598,6 +617,9 @@ private fun SettingsLiquidGlassContent(
     onSetTheme: (ThemePreference) -> Unit,
 ) {
     val colors = AppTheme.colors
+    val feedback = LocalAppFeedback.current
+    val themeMorph = LocalThemeMorph.current
+    val systemDark = isSystemInDarkTheme()
 
     AppSettingsGroup(title = "SURFACE & CLARITY") {
         Box(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
@@ -628,9 +650,27 @@ private fun SettingsLiquidGlassContent(
                     listOf(ThemePreference.DARK to "Dark", ThemePreference.LIGHT to "Light").forEach { (pref, lbl) ->
                         val active = (pref == ThemePreference.DARK && colors.isDark) ||
                             (pref == ThemePreference.LIGHT && !colors.isDark)
+                        var chipOrigin by remember(pref) { mutableStateOf<Offset?>(null) }
                         AppPressScaleBox(
-                            onClick = { onSetTheme(pref) },
+                            onClick = {
+                                if (themeMorph != null) {
+                                    themeMorph.trigger(
+                                        targetPref = pref,
+                                        currentIsDark = colors.isDark,
+                                        systemIsDark = systemDark,
+                                        origin = chipOrigin,
+                                        feedback = feedback,
+                                        onCommit = onSetTheme,
+                                    )
+                                } else {
+                                    feedback?.tap()
+                                    onSetTheme(pref)
+                                }
+                            },
                             modifier = Modifier
+                                .onGloballyPositioned { coords ->
+                                    chipOrigin = coords.boundsInRoot().center
+                                }
                                 .appGlassSurface(
                                     shape = CircleShape,
                                     fillColor = if (active) colors.primary else colors.surfaceSubtle,

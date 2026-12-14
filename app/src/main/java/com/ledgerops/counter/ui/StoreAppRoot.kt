@@ -113,11 +113,14 @@ import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
 import com.ledgerops.counter.core.designsystem.RollingCounterText
 import com.ledgerops.counter.core.designsystem.ThemePreference
+import com.ledgerops.counter.core.designsystem.LocalThemeMorph
+import com.ledgerops.counter.core.designsystem.ThemeMorphOverlay
 import com.ledgerops.counter.core.designsystem.directionalSlideTransform
 import com.ledgerops.counter.core.designsystem.LocalAppFeedback
 import com.ledgerops.counter.core.designsystem.OneUiScrollCollapseState
 import com.ledgerops.counter.core.designsystem.rememberOneUiCollapseState
 import com.ledgerops.counter.core.designsystem.rememberParticleFlightController
+import com.ledgerops.counter.core.designsystem.rememberThemeMorphController
 import com.ledgerops.counter.core.designsystem.rememberAppFeedback
 import com.ledgerops.counter.core.designsystem.appGlassSurface
 import com.ledgerops.counter.core.media.CameraCaptureSheet
@@ -160,6 +163,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
         val colors = AppTheme.colors
         val strings = AppTheme.strings
         val feedback = rememberAppFeedback(state.prefs.soundEnabled)
+        val themeMorph = rememberThemeMorphController()
         val layerBackdrop = rememberLayerBackdrop()
         val flightController = rememberParticleFlightController()
         val scope = rememberCoroutineScope()
@@ -256,10 +260,9 @@ fun StoreAppRoot(viewModel: MainViewModel) {
             animationSpec = if (reducedMotion) tween(120) else spring(dampingRatio = 1.0f, stiffness = 480f),
             label = "tabSlideFloat",
         )
-        var showStartupSplash by rememberSaveable { mutableStateOf(true) }
+        var showStartupSplash by rememberSaveable { mutableStateOf(state.prefs.onboardingCompleted) }
         var splashIteration by remember { mutableIntStateOf(1) }
         var splashIsResumeReplay by remember { mutableStateOf(false) }
-        var splashRevealingChrome by remember { mutableStateOf(false) }
         var onboardingReplayKey by remember { mutableIntStateOf(0) }
         var wasAppInBackground by remember { mutableStateOf(false) }
         val lifecycleOwner = LocalLifecycleOwner.current
@@ -275,9 +278,8 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                             wasAppInBackground = false
                             if (suppressNextResumeSplash) {
                                 suppressNextResumeSplash = false
-                            } else {
+                            } else if (state.prefs.onboardingCompleted) {
                                 splashIsResumeReplay = true
-                                splashRevealingChrome = false
                                 splashIteration += 1
                                 showStartupSplash = true
                             }
@@ -329,7 +331,10 @@ fun StoreAppRoot(viewModel: MainViewModel) {
         // Bottom content clearance keeps grid items scrollable past floating glass bar (+ checkout capsule if active)
         val bottomInsetClearance = if (dockVisible) 182.dp else 112.dp
 
-        CompositionLocalProvider(LocalAppFeedback provides feedback) {
+        CompositionLocalProvider(
+            LocalAppFeedback provides feedback,
+            LocalThemeMorph provides themeMorph,
+        ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -604,13 +609,13 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                             onMoveShelf = viewModel::moveShelf,
                             onPopulateMockData = viewModel::populateMockData,
                             onSwitchLocalRole = viewModel::switchLocalRole,
-                            onSwitchAccount = viewModel::openOnboarding,
+                            onSwitchAccount = {
+                                onboardingReplayKey += 1
+                                viewModel.openOnboarding()
+                            },
                             onSignOut = viewModel::signOut,
                             onReplayOnboarding = {
-                                splashIsResumeReplay = false
-                                splashRevealingChrome = false
-                                splashIteration += 1
-                                showStartupSplash = true
+                                feedback.tap()
                                 onboardingReplayKey += 1
                                 viewModel.openOnboarding()
                             },
@@ -1163,28 +1168,26 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                 onDismiss = { cameraTarget = null },
             )
 
-            // Full-Screen Animated Onboarding Flow (shows on first run or when switching accounts)
+            // Full-Screen Animated Onboarding Flow (shows on first run, switch account, or replay)
+            // Runs its own unified startup particle arrival inside Step 0 so transition is 100% seamless
             AnimatedVisibility(
                 visible = !state.prefs.onboardingCompleted,
-                enter = if (reducedMotion || showStartupSplash) {
-                    fadeIn(tween(1))
-                } else {
-                    fadeIn(tween(260)) + scaleIn(initialScale = 0.985f, animationSpec = tween(260))
-                },
+                enter = fadeIn(tween(1)),
                 exit = if (reducedMotion) {
                     fadeOut(tween(120))
                 } else {
-                    fadeOut(tween(180)) + scaleOut(targetScale = 1.01f, animationSpec = tween(180))
+                    fadeOut(tween(220)) + scaleOut(targetScale = 1.01f, animationSpec = tween(220))
                 },
             ) {
                 key(onboardingReplayKey) {
                     OnboardingScreen(
+                        themePreference = state.prefs.theme,
                         language = state.prefs.language,
                         initialStoreCode = state.prefs.storeCode,
                         authBusy = state.authBusy,
                         authError = state.authError,
                         authNotice = state.authNotice,
-                        splashActive = showStartupSplash && !splashRevealingChrome,
+                        onSetTheme = viewModel::setTheme,
                         onSetLanguage = viewModel::setLanguage,
                         onClearAuthFeedback = viewModel::clearAuthFeedback,
                         onContinueOffline = { role, name, code, preload ->
@@ -1199,16 +1202,23 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                 }
             }
 
-            // Signature Startup Launch & Resume Reveal (full splash on cold start; brief reveal on resume)
-            key(splashIteration) {
-                StartupSplashOverlay(
-                    visible = showStartupSplash,
-                    onboardingPending = !state.prefs.onboardingCompleted,
-                    isResumeReplay = splashIsResumeReplay,
-                    onRevealChrome = { splashRevealingChrome = true },
-                    onFinished = { showStartupSplash = false },
-                )
+            // Signature Startup Launch & Resume Reveal (strictly when onboarding is already completed)
+            if (state.prefs.onboardingCompleted) {
+                key(splashIteration) {
+                    StartupSplashOverlay(
+                        visible = showStartupSplash,
+                        onboardingPending = false,
+                        isResumeReplay = splashIsResumeReplay,
+                        onFinished = { showStartupSplash = false },
+                    )
+                }
             }
+
+            // Full-screen cosmic particle wave overlay for Dark <-> Light mode transitions
+            ThemeMorphOverlay(
+                controller = themeMorph,
+                reducedMotion = reducedMotion,
+            )
         }
         }
     }
