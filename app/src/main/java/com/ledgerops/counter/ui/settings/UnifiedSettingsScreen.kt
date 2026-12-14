@@ -372,7 +372,7 @@ private fun SettingsRootContent(
             AppSettingsNavRow(
                 title = strings.shopShelvesTitle,
                 subtitle = "Arrange counter sections & demo pack",
-                value = "${state.shelves.size} ${strings.shelvesHeading.lowercase()}",
+                value = "${state.shelves.size}",
                 leadingIcon = AppIcons.CounterGrid,
                 onClick = { onOpenPage(SettingsPage.SHOP) },
             )
