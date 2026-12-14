@@ -203,8 +203,8 @@ fun ThemeMorphOverlay(
         ) * 1.06f
 
         val veilColor = if (burst.toDark) Color(0xFF030306) else Color(0xFFF6F2EA)
-        val sparkWhite = if (burst.toDark) Color(0xFFFFFFFF) else Color(0xFFFFFDF8)
-        val sparkSecondary = if (burst.toDark) Color(0xFFBFD8FF) else Color(0xFFF4C56A)
+        val sparkWhite = if (burst.toDark) Color(0xFFFFFFFF) else Color(0xFF101114)
+        val sparkSecondary = if (burst.toDark) Color(0xFFBFD8FF) else Color(0xFF3E3D3A)
 
         // Portal veil expansion (0 -> 0.42) and radial mist reveal (0.42 -> 0.78)
         val wavePhase = (t / 0.42f).coerceIn(0f, 1f)
