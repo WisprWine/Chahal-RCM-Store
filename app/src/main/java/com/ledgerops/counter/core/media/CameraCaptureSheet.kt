@@ -48,6 +48,7 @@ import com.ledgerops.counter.core.designsystem.AppSheetOverlay
 import com.ledgerops.counter.core.designsystem.AppText
 import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
+import com.ledgerops.counter.core.designsystem.LocalAppFeedback
 import java.io.File
 import java.util.UUID
 
@@ -83,6 +84,7 @@ fun CameraCaptureSheet(
     }
 
     AppSheetOverlay(visible = visible, onDismiss = onDismiss, scrollable = false) {
+        val feedback = LocalAppFeedback.current
         AppSheetHeader(
             title = strings.takePhoto,
             closeLabel = strings.close,
@@ -104,7 +106,10 @@ fun CameraCaptureSheet(
                 )
                 AppPrimaryButton(
                     text = strings.pickGallery,
-                    onClick = onPickFromGallery,
+                    onClick = {
+                        feedback?.tap()
+                        onPickFromGallery()
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -166,7 +171,10 @@ fun CameraCaptureSheet(
         ) {
             AppTonalPill(
                 text = strings.pickGallery,
-                onClick = onPickFromGallery,
+                onClick = {
+                    feedback?.tap()
+                    onPickFromGallery()
+                },
                 containerColor = colors.surfaceSubtle,
                 contentColor = colors.ink,
             )
@@ -174,6 +182,7 @@ fun CameraCaptureSheet(
             AppPressScaleBox(
                 enabled = !isCapturing,
                 onClick = {
+                    feedback?.confirm()
                     isCapturing = true
                     val outFile = File(cacheDir, "cap_${UUID.randomUUID()}.jpg")
                     val opts = ImageCapture.OutputFileOptions.Builder(outFile).build()

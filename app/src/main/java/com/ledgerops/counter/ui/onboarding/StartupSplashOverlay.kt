@@ -14,9 +14,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -85,6 +88,7 @@ private data class SplashExhaleMote(
 @Composable
 fun StartupSplashOverlay(
     visible: Boolean,
+    onboardingPending: Boolean = false,
     isResumeReplay: Boolean = false,
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
@@ -107,22 +111,21 @@ fun StartupSplashOverlay(
         if (dismissing) return
         dismissing = true
         scope.launch {
-            if (!reducedMotion) {
+            if (!reducedMotion && !onboardingPending) {
                 launch { exitScale.animateTo(1.015f, tween(220, easing = FastOutSlowInEasing)) }
             }
-            exitAlpha.animateTo(0f, tween(200, easing = LinearEasing))
+            exitAlpha.animateTo(0f, tween(if (onboardingPending) 420 else 200, easing = LinearEasing))
             onFinished()
         }
     }
 
-    LaunchedEffect(reducedMotion, isResumeReplay) {
+    LaunchedEffect(reducedMotion, isResumeReplay, onboardingPending) {
         if (reducedMotion) {
             timeline.snapTo(1f)
             delay(140L)
             exitAlpha.animateTo(0f, tween(150, easing = LinearEasing))
             onFinished()
         } else if (isResumeReplay) {
-            // Brief, non-blocking resume welcome (~450ms) rather than repeating full cold-start 2.8s splash
             timeline.animateTo(1f, tween(durationMillis = 360, easing = FastOutSlowInEasing))
             if (!dismissing) {
                 dismissing = true
@@ -130,12 +133,17 @@ fun StartupSplashOverlay(
                 onFinished()
             }
         } else {
-            timeline.animateTo(1f, tween(durationMillis = 2320, easing = LinearEasing))
-            delay(100L)
+            timeline.animateTo(1f, tween(durationMillis = 2200, easing = LinearEasing))
+            delay(90L)
             if (!dismissing) {
                 dismissing = true
-                launch { exitScale.animateTo(1.02f, tween(420, easing = silkyEase)) }
-                exitAlpha.animateTo(0f, tween(380, easing = FastOutSlowInEasing))
+                if (!onboardingPending) {
+                    launch { exitScale.animateTo(1.02f, tween(420, easing = silkyEase)) }
+                }
+                exitAlpha.animateTo(
+                    0f,
+                    tween(if (onboardingPending) 520 else 380, easing = FastOutSlowInEasing),
+                )
                 onFinished()
             }
         }
@@ -293,13 +301,34 @@ fun StartupSplashOverlay(
             }
         }
 
+        val yLiftDp = if (onboardingPending) -24.dp else 0.dp
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.graphicsLayer {
-                translationY = lerp(0f, -14.dp.toPx(), (1f - exitAlpha.value).coerceIn(0f, 1f))
-            },
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (onboardingPending) {
+                        Modifier
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 24.dp)
+                            .padding(top = 66.dp, bottom = 144.dp)
+                    } else {
+                        Modifier
+                    },
+                )
+                .graphicsLayer {
+                    if (!onboardingPending) {
+                        translationY = lerp(0f, -14.dp.toPx(), (1f - exitAlpha.value).coerceIn(0f, 1f))
+                    } else {
+                        translationY = yLiftDp.toPx() * 0f
+                    }
+                },
         ) {
+            if (onboardingPending) {
+                Spacer(Modifier.height(38.dp))
+            }
             Box(
                 modifier = Modifier
                     .size(152.dp)
@@ -370,6 +399,10 @@ fun StartupSplashOverlay(
                         }
                     },
                 )
+            }
+            if (onboardingPending) {
+                // Pixel-exact invisible match to WelcomeStep's 38.dp emblem padding + 58.dp tagline slot
+                Spacer(Modifier.height(96.dp))
             }
         }
     }

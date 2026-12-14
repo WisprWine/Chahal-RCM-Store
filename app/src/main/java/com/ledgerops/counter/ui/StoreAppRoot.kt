@@ -18,7 +18,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -42,6 +44,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -113,7 +116,9 @@ import com.ledgerops.counter.core.designsystem.AppTonalPill
 import com.ledgerops.counter.core.designsystem.RollingCounterText
 import com.ledgerops.counter.core.designsystem.ThemePreference
 import com.ledgerops.counter.core.designsystem.directionalSlideTransform
+import com.ledgerops.counter.core.designsystem.LocalAppFeedback
 import com.ledgerops.counter.core.designsystem.OneUiScrollCollapseState
+import com.ledgerops.counter.core.designsystem.rememberOneUiCollapseState
 import com.ledgerops.counter.core.designsystem.rememberParticleFlightController
 import com.ledgerops.counter.core.designsystem.rememberAppFeedback
 import com.ledgerops.counter.core.designsystem.appGlassSurface
@@ -218,18 +223,32 @@ fun StoreAppRoot(viewModel: MainViewModel) {
         val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
         NavigationBackHandler(
             state = backState,
-            isBackEnabled = showSettings || (!hasModalOverlay && state.activeTab != MainTab.COUNTER),
+            isBackEnabled = !showSettings &&
+                !hasModalOverlay &&
+                state.prefs.onboardingCompleted &&
+                (state.activeTab != MainTab.COUNTER),
             onBackCompleted = {
+                feedback.tap()
                 when {
-                    showSettings -> viewModel.dismissSheet()
+                    state.activeTab == MainTab.OWNER && state.showPinPad -> viewModel.togglePinPad(false)
+                    state.activeTab == MainTab.OWNER && state.ownerUnlocked && state.ownerSubTab != OwnerSubTab.RETURNS ->
+                        viewModel.selectOwnerSubTab(OwnerSubTab.RETURNS)
                     state.activeTab != MainTab.COUNTER -> viewModel.selectTab(MainTab.COUNTER)
                 }
             },
         )
 
-        val collapseRangePx = with(LocalDensity.current) { 156.dp.toPx() }
-        val collapseStates = remember(collapseRangePx) {
-            MainTab.entries.associateWith { OneUiScrollCollapseState(collapseRangePx) }
+        val collapseCounter = rememberOneUiCollapseState()
+        val collapseToBuy = rememberOneUiCollapseState()
+        val collapseBills = rememberOneUiCollapseState()
+        val collapseOwner = rememberOneUiCollapseState()
+        val collapseStates = remember(collapseCounter, collapseToBuy, collapseBills, collapseOwner) {
+            mapOf(
+                MainTab.COUNTER to collapseCounter,
+                MainTab.TO_BUY to collapseToBuy,
+                MainTab.BILLS to collapseBills,
+                MainTab.OWNER to collapseOwner,
+            )
         }
         val tabScrolledMap = remember { mutableStateMapOf<MainTab, Boolean>() }
         val activeCollapseState = collapseStates.getValue(state.activeTab)
@@ -244,6 +263,8 @@ fun StoreAppRoot(viewModel: MainViewModel) {
         )
         var showStartupSplash by rememberSaveable { mutableStateOf(true) }
         var splashIteration by remember { mutableIntStateOf(1) }
+        var splashIsResumeReplay by remember { mutableStateOf(false) }
+        var onboardingReplayKey by remember { mutableIntStateOf(0) }
         var wasAppInBackground by remember { mutableStateOf(false) }
         val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -259,6 +280,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                             if (suppressNextResumeSplash) {
                                 suppressNextResumeSplash = false
                             } else {
+                                splashIsResumeReplay = true
                                 splashIteration += 1
                                 showStartupSplash = true
                             }
@@ -310,6 +332,7 @@ fun StoreAppRoot(viewModel: MainViewModel) {
         // Bottom content clearance keeps grid items scrollable past floating glass bar (+ checkout capsule if active)
         val bottomInsetClearance = if (dockVisible) 182.dp else 112.dp
 
+        CompositionLocalProvider(LocalAppFeedback provides feedback) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -562,8 +585,16 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     // Full-screen Unified Settings Overlay with sub-pages (kept inside layerBackdrop so Appearance -> Liquid Glass refracts live!)
                     AnimatedVisibility(
                         visible = showSettings,
-                        enter = slideInVertically(spring(0.86f, 360f)) { it / 10 } + fadeIn(tween(200)),
-                        exit = slideOutVertically(tween(220)) { it / 10 } + fadeOut(tween(160)),
+                        enter = if (reducedMotion) {
+                            fadeIn(tween(150))
+                        } else {
+                            slideInHorizontally(spring(dampingRatio = 1f, stiffness = 420f)) { it / 3 } + fadeIn(tween(220))
+                        },
+                        exit = if (reducedMotion) {
+                            fadeOut(tween(120))
+                        } else {
+                            slideOutHorizontally(tween(190)) { it / 3 } + fadeOut(tween(140))
+                        },
                     ) {
                         UnifiedSettingsScreen(
                             state = state,
@@ -601,6 +632,14 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                             onSignOut = {
                                 feedback.undo()
                                 viewModel.signOut()
+                            },
+                            onReplayOnboarding = {
+                                feedback.tap()
+                                splashIsResumeReplay = false
+                                splashIteration += 1
+                                showStartupSplash = true
+                                onboardingReplayKey += 1
+                                viewModel.openOnboarding()
                             },
                             onInGlassSubpageChange = { inGlassSubpage = it },
                             onClose = viewModel::dismissSheet,
@@ -1153,44 +1192,49 @@ fun StoreAppRoot(viewModel: MainViewModel) {
             // Full-Screen Animated Onboarding Flow (shows on first run or when switching accounts)
             AnimatedVisibility(
                 visible = !state.prefs.onboardingCompleted,
-                enter = if (reducedMotion) {
-                    fadeIn(tween(160))
+                enter = if (reducedMotion || showStartupSplash) {
+                    fadeIn(tween(1))
                 } else {
-                    fadeIn(tween(240)) + scaleIn(initialScale = 0.985f, animationSpec = tween(240))
+                    fadeIn(tween(260)) + scaleIn(initialScale = 0.985f, animationSpec = tween(260))
                 },
                 exit = if (reducedMotion) {
                     fadeOut(tween(120))
                 } else {
-                    fadeOut(tween(160)) + scaleOut(targetScale = 1.01f, animationSpec = tween(160))
+                    fadeOut(tween(180)) + scaleOut(targetScale = 1.01f, animationSpec = tween(180))
                 },
             ) {
-                OnboardingScreen(
-                    language = state.prefs.language,
-                    initialStoreCode = state.prefs.storeCode,
-                    authBusy = state.authBusy,
-                    authError = state.authError,
-                    authNotice = state.authNotice,
-                    onSetLanguage = viewModel::setLanguage,
-                    onClearAuthFeedback = viewModel::clearAuthFeedback,
-                    onContinueOffline = { role, name, code, preload ->
-                        feedback.confirm()
-                        viewModel.continueOfflineOnboarding(role, name, code, preload)
-                    },
-                    onSignInSupabase = { email, pwd, code ->
-                        feedback.tap()
-                        viewModel.signInWithSupabase(email, pwd, storeCode = code)
-                    },
-                )
+                key(onboardingReplayKey) {
+                    OnboardingScreen(
+                        language = state.prefs.language,
+                        initialStoreCode = state.prefs.storeCode,
+                        authBusy = state.authBusy,
+                        authError = state.authError,
+                        authNotice = state.authNotice,
+                        splashActive = showStartupSplash,
+                        onSetLanguage = viewModel::setLanguage,
+                        onClearAuthFeedback = viewModel::clearAuthFeedback,
+                        onContinueOffline = { role, name, code, preload ->
+                            feedback.confirm()
+                            viewModel.continueOfflineOnboarding(role, name, code, preload)
+                        },
+                        onSignInSupabase = { email, pwd, code ->
+                            feedback.tap()
+                            viewModel.signInWithSupabase(email, pwd, storeCode = code)
+                        },
+                    )
+                }
             }
 
             // Signature Startup Launch & Resume Reveal (full splash on cold start; brief reveal on resume)
             key(splashIteration) {
                 StartupSplashOverlay(
                     visible = showStartupSplash,
-                    isResumeReplay = splashIteration > 1,
+                    onboardingPending = !state.prefs.onboardingCompleted,
+                    isResumeReplay = splashIsResumeReplay,
                     onFinished = { showStartupSplash = false },
                 )
             }
+        }
         }
     }
 }
@@ -1221,34 +1265,18 @@ private fun DockTotalAmountText(
     )
 }
 
-@Composable
 private fun Modifier.liquidGlassCapsuleSurface(
     backdrop: Backdrop,
     config: GlassNavConfig,
     isDark: Boolean,
 ): Modifier {
-    val fillTint = remember(config.surfaceOpacity, isDark) {
+    val fillTint =
         if (isDark) Color(0xFF060608).copy(alpha = config.surfaceOpacity.coerceIn(0.01f, 0.90f))
         else Color(0xFFFAF9F7).copy(alpha = (config.surfaceOpacity + 0.38f).coerceIn(0.48f, 0.72f))
-    }
-    val surfaceBrush = remember(isDark) {
-        Brush.verticalGradient(
-            colors = if (isDark) {
-                listOf(
-                    Color.White.copy(alpha = 0.05f),
-                    Color.Black.copy(alpha = 0.16f),
-                    Color.Black.copy(alpha = 0.24f),
-                )
-            } else {
-                listOf(
-                    Color.White.copy(alpha = 0.36f),
-                    Color.White.copy(alpha = 0.10f),
-                )
-            },
-        )
-    }
-    val effects = remember(config, isDark) {
-        val block: com.ledgerops.counter.core.backdrop.BackdropEffectScope.() -> Unit = {
+    return drawBackdrop(
+        backdrop = backdrop,
+        shape = { CircleShape },
+        effects = {
             if (config.enabled) {
                 colorControls(
                     brightness = if (isDark) -0.10f else 0.30f,
@@ -1271,11 +1299,8 @@ private fun Modifier.liquidGlassCapsuleSurface(
                     )
                 }
             }
-        }
-        block
-    }
-    val highlight = remember(config.highlightOpacity, isDark) {
-        {
+        },
+        highlight = {
             Highlight(
                 width = 0.85.dp,
                 blurRadius = 1.dp,
@@ -1284,31 +1309,32 @@ private fun Modifier.liquidGlassCapsuleSurface(
                     color = Color.White.copy(alpha = if (isDark) 0.58f else 0.96f),
                 ),
             )
-        }
-    }
-    val shadow = remember(isDark) {
-        {
+        },
+        shadow = {
             Shadow(
                 radius = if (isDark) 20.dp else 18.dp,
                 color = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.11f),
             )
-        }
-    }
-    val onDrawSurface = remember(fillTint, surfaceBrush) {
-        val block: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {
+        },
+        onDrawSurface = {
             drawRect(fillTint)
-            drawRect(surfaceBrush)
-        }
-        block
-    }
-    return drawBackdrop(
-        backdrop = backdrop,
-        shape = { CircleShape },
-        effects = effects,
-        highlight = highlight,
-        shadow = shadow,
-        onDrawSurface = onDrawSurface,
-        backdropScale = 0.5f,
+            drawRect(
+                Brush.verticalGradient(
+                    colors = if (isDark) {
+                        listOf(
+                            Color.White.copy(alpha = 0.05f),
+                            Color.Black.copy(alpha = 0.16f),
+                            Color.Black.copy(alpha = 0.24f),
+                        )
+                    } else {
+                        listOf(
+                            Color.White.copy(alpha = 0.36f),
+                            Color.White.copy(alpha = 0.10f),
+                        )
+                    },
+                ),
+            )
+        },
     ).then(
         if (!isDark) Modifier.border(0.75.dp, Color(0x1E141413), CircleShape) else Modifier,
     )

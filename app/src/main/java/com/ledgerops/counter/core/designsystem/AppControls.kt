@@ -90,10 +90,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -530,11 +534,15 @@ fun <T> GlidingSegmentedTabs(
                 ),
         )
         Row(modifier = Modifier.fillMaxSize()) {
+            val feedback = LocalAppFeedback.current
             items.forEach { (key, label) ->
                 val active = key == selected
                 val activeInk = if (colors.isDark) colors.primaryInk else colors.ink
                 AppPressScaleBox(
-                    onClick = { onSelect(key) },
+                    onClick = {
+                        if (!active) feedback?.tap()
+                        onSelect(key)
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .height(36.dp),
@@ -650,17 +658,26 @@ fun rememberOneUiCollapseState(collapseRangeDp: Dp = 156.dp): OneUiScrollCollaps
  * - Zero bottom fade at rest so unscrolled items/tabs stay 100% crisp
  */
 @Composable
+fun rememberOneUiCollapseState(compactHeightDp: Dp = 56.dp): OneUiScrollCollapseState {
+    val density = LocalDensity.current
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
+    val expandedHeightDp = maxOf(screenHeightDp * 0.27f, compactHeightDp + 128.dp)
+    val rangePx = with(density) { (expandedHeightDp - compactHeightDp).coerceAtLeast(1.dp).toPx() }
+    return remember(rangePx) { OneUiScrollCollapseState(rangePx) }
+}
+
+@Composable
 fun OneUiCollapsingScaffold(
     title: String,
     subtitle: String = "",
     collapseState: OneUiScrollCollapseState,
     forceTopFade: Boolean = false,
-    actions: @Composable RowScope.() -> Unit,
+    navigationIcon: @Composable RowScope.() -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
     modifier: Modifier = Modifier,
     content: @Composable (topInsetPadding: Dp) -> Unit,
 ) {
     val colors = AppTheme.colors
-    val view = LocalView.current
     val reducedMotion = AppTheme.reducedMotion
     val density = LocalDensity.current
     val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
@@ -668,16 +685,40 @@ fun OneUiCollapsingScaffold(
     val compactHeightDp = 56.dp
     val expandedHeightDp = maxOf(screenHeightDp * 0.27f, compactHeightDp + 128.dp)
     val totalTravelDp = (expandedHeightDp - compactHeightDp).coerceAtLeast(1.dp)
+    val totalTravelPx = with(density) { totalTravelDp.toPx() }
 
-    // Constant expanded inset avoids recomposing/relayouting LazyVerticalGrid on every scroll frame
-    val fixedExpandedTopInset = statusTopDp + expandedHeightDp + 22.dp
+    // Scrollable body translates 1:1 with header collapse via graphicsLayer (zero staggered header jump or grid relayout)
+    val fixedExpandedTopInset = statusTopDp + expandedHeightDp + 18.dp
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .nestedScroll(collapseState.nestedScrollConnection),
     ) {
-        content(fixedExpandedTopInset)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layout { measurable, constraints ->
+                    val extraPx = totalTravelPx.roundToInt().coerceAtLeast(0)
+                    val tallConstraints = constraints.copy(
+                        minHeight = constraints.minHeight + extraPx,
+                        maxHeight = if (constraints.maxHeight == Constraints.Infinity) {
+                            Constraints.Infinity
+                        } else {
+                            constraints.maxHeight + extraPx
+                        },
+                    )
+                    val placeable = measurable.measure(tallConstraints)
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        placeable.place(0, 0)
+                    }
+                }
+                .graphicsLayer {
+                    translationY = -totalTravelPx * collapseState.fraction
+                },
+        ) {
+            content(fixedExpandedTopInset)
+        }
 
         // Header optical backdrop with continuous soft feathered gradient (Layout/Draw phase only)
         Box(
@@ -789,30 +830,37 @@ fun OneUiCollapsingScaffold(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(modifier = Modifier.weight(1f)) {
-                    AnimatedContent(
-                        targetState = title,
-                        transitionSpec = {
-                            if (reducedMotion) {
-                                fadeIn(tween(140)) togetherWith fadeOut(tween(110))
-                            } else {
-                                (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 }) togetherWith
-                                    (fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 3 })
-                            }
-                        },
-                        modifier = Modifier.graphicsLayer {
-                            val ca = ((collapseState.fraction - 0.66f) / 0.34f).coerceIn(0f, 1f)
-                            alpha = ca
-                            translationY = if (reducedMotion) 0f else 6.dp.toPx() * (1f - ca)
-                        },
-                        label = "collapsedHeaderTitle",
-                    ) { curTitle ->
-                        AppText(
-                            text = curTitle,
-                            style = AppTheme.typography.title.copy(fontSize = 21.sp),
-                            color = colors.ink,
-                            maxLines = 1,
-                        )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    navigationIcon()
+                    Box(modifier = Modifier.weight(1f)) {
+                        AnimatedContent(
+                            targetState = title,
+                            transitionSpec = {
+                                if (reducedMotion) {
+                                    fadeIn(tween(140)) togetherWith fadeOut(tween(110))
+                                } else {
+                                    (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 }) togetherWith
+                                        (fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 3 })
+                                }
+                            },
+                            modifier = Modifier.graphicsLayer {
+                                val ca = ((collapseState.fraction - 0.66f) / 0.34f).coerceIn(0f, 1f)
+                                alpha = ca
+                                translationY = if (reducedMotion) 0f else 6.dp.toPx() * (1f - ca)
+                            },
+                            label = "collapsedHeaderTitle",
+                        ) { curTitle ->
+                            AppText(
+                                text = curTitle,
+                                style = AppTheme.typography.title.copy(fontSize = 21.sp),
+                                color = colors.ink,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
                 Row(
@@ -834,8 +882,19 @@ fun AppSheetOverlay(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = AppTheme.colors
+    val feedback = LocalAppFeedback.current
     val scope = rememberCoroutineScope()
     val dragY = remember { Animatable(0f) }
+
+    val sheetBackState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
+    NavigationBackHandler(
+        state = sheetBackState,
+        isBackEnabled = visible,
+        onBackCompleted = {
+            feedback?.tap()
+            onDismiss()
+        },
+    )
 
     LaunchedEffect(visible) {
         if (!visible) dragY.snapTo(0f)
@@ -845,7 +904,7 @@ fun AppSheetOverlay(
         AnimatedVisibility(
             visible = visible,
             enter = fadeIn(tween(220)),
-            exit = fadeOut(tween(180)),
+            exit = fadeOut(tween(160)),
         ) {
             Box(
                 modifier = Modifier
@@ -854,7 +913,10 @@ fun AppSheetOverlay(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = onDismiss,
+                        onClick = {
+                            feedback?.tap()
+                            onDismiss()
+                        },
                     ),
             )
         }
@@ -1004,17 +1066,15 @@ fun AppSheetHeader(
                 }
             }
             Spacer(Modifier.width(12.dp))
-            AppPressScaleBox(
-                onClick = onClose,
-                modifier = Modifier.size(34.dp),
-            ) {
-                AppIcon(
-                    imageVector = AppIcons.Close,
-                    tint = colors.ink.copy(alpha = 0.72f),
-                    size = 19.dp,
-                    contentDescription = closeLabel,
-                )
-            }
+            val feedback = LocalAppFeedback.current
+            AppIconCircleButton(
+                icon = AppIcons.Close,
+                contentDescription = closeLabel,
+                onClick = {
+                    feedback?.tap()
+                    onClose()
+                },
+            )
         }
         Box(
             modifier = Modifier
@@ -1033,7 +1093,7 @@ fun AppSwitch(
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
-    val view = LocalView.current
+    val feedback = LocalAppFeedback.current
     val reducedMotion = AppTheme.reducedMotion
     val density = LocalDensity.current
     val maxPx = with(density) { 22.dp.toPx() }
@@ -1043,7 +1103,10 @@ fun AppSwitch(
         label = "appSwitchThumb",
     )
     AppPressScaleBox(
-        onClick = { onCheckedChange(!checked) },
+        onClick = {
+            feedback?.tap()
+            onCheckedChange(!checked)
+        },
         modifier = modifier
             .width(52.dp)
             .height(30.dp)

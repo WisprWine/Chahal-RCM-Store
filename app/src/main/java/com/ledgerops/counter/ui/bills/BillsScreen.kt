@@ -125,7 +125,7 @@ fun BillsScreen(
                                     text = "${held.itemCount} ${if (held.itemCount == 1) strings.itemSingular else strings.itemPlural}",
                                     style = AppTheme.typography.bodyBold,
                                 )
-                                AppText(text = "Parked · $timeText", style = AppTheme.typography.label, color = colors.inkMuted)
+                                AppText(text = "On hold since $timeText", style = AppTheme.typography.label, color = colors.inkMuted)
                             }
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -204,7 +204,7 @@ fun BillsScreen(
                                     maxLines = 1,
                                 )
                                 AppText(
-                                    text = "$payLabel · $timeText",
+                                    text = "$payLabel, $timeText",
                                     style = AppTheme.typography.label,
                                     color = colors.inkMuted,
                                     maxLines = 1,
@@ -333,8 +333,8 @@ fun SaleDetailSheet(
         }
 
         AppSheetHeader(
-            title = "Receipt · ₹${sale.totalAmount}",
-            subtitle = "$timeText · ${sale.deviceLabel}",
+            title = "₹${sale.totalAmount} Bill",
+            subtitle = "$timeText, ${sale.deviceLabel}",
             closeLabel = strings.close,
             onClose = onDismiss,
         )

@@ -642,8 +642,8 @@ private fun TallBleedCounterCard(
         PricingType.SINGLE -> "₹$minPrice"
     }
     val subMeta = when (item.pricingType) {
-        PricingType.VARIANTS -> entry.variants.joinToString(" · ") { it.label }.ifBlank { strings.sizesTag }
-        PricingType.LOOSE -> "Sold Loose · ₹$minPrice/kg"
+        PricingType.VARIANTS -> entry.variants.joinToString(", ") { it.label }.ifBlank { strings.sizesTag }
+        PricingType.LOOSE -> "Loose, ₹$minPrice/kg"
         PricingType.SINGLE -> item.unitLabel.ifBlank { "1 unit" }
     }
 

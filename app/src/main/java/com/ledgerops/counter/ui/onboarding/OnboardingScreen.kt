@@ -68,10 +68,14 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.compose.AsyncImage
 import com.ledgerops.counter.R
 import com.ledgerops.counter.core.auth.UserRole
 import com.ledgerops.counter.core.designsystem.AppIcon
+import com.ledgerops.counter.core.designsystem.AppIconCircleButton
 import com.ledgerops.counter.core.designsystem.AppIcons
 import com.ledgerops.counter.core.designsystem.AppLanguage
 import com.ledgerops.counter.core.designsystem.AppPressScaleBox
@@ -81,6 +85,7 @@ import com.ledgerops.counter.core.designsystem.AppSettingsGroup
 import com.ledgerops.counter.core.designsystem.AppText
 import com.ledgerops.counter.core.designsystem.AppTextField
 import com.ledgerops.counter.core.designsystem.AppTheme
+import com.ledgerops.counter.core.designsystem.LocalAppFeedback
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -109,6 +114,7 @@ fun OnboardingScreen(
     authBusy: Boolean,
     authError: String?,
     authNotice: String?,
+    splashActive: Boolean = false,
     onSetLanguage: (AppLanguage) -> Unit,
     onClearAuthFeedback: () -> Unit,
     onContinueOffline: (role: UserRole, displayName: String, storeCode: String, preloadSample: Boolean) -> Unit,
@@ -117,6 +123,7 @@ fun OnboardingScreen(
 ) {
     val colors = AppTheme.colors
     val strings = AppTheme.strings
+    val feedback = LocalAppFeedback.current
     val haptics = LocalHapticFeedback.current
     var step by remember { mutableIntStateOf(0) }
     var selectedRole by remember { mutableStateOf(UserRole.ADMIN) }
@@ -125,6 +132,17 @@ fun OnboardingScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+
+    val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
+    NavigationBackHandler(
+        state = backState,
+        isBackEnabled = !splashActive && step > 0,
+        onBackCompleted = {
+            feedback?.tap()
+            onClearAuthFeedback()
+            step = (step - 1).coerceAtLeast(0)
+        },
+    )
 
     val errorShake = remember { Animatable(0f) }
     LaunchedEffect(authError) {
@@ -137,6 +155,11 @@ fun OnboardingScreen(
     }
 
     val reducedMotion = AppTheme.reducedMotion
+    val chromeAlpha by animateFloatAsState(
+        targetValue = if (splashActive) 0f else 1f,
+        animationSpec = tween(durationMillis = if (reducedMotion) 120 else 420),
+        label = "onboardingChromeReveal",
+    )
     val pageBg = if (colors.isDark) Color.Black else colors.background
     val slideEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
 
@@ -157,6 +180,7 @@ fun OnboardingScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer { alpha = chromeAlpha }
                     .padding(top = 14.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -167,20 +191,15 @@ fun OnboardingScreen(
                         enter = fadeIn(tween(180)),
                         exit = fadeOut(tween(120)),
                     ) {
-                        AppPressScaleBox(
+                        AppIconCircleButton(
+                            icon = AppIcons.ChevronLeft,
+                            contentDescription = "Back",
                             onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                feedback?.tap()
                                 onClearAuthFeedback()
                                 step = (step - 1).coerceAtLeast(0)
                             },
-                            modifier = Modifier.padding(vertical = 8.dp),
-                        ) {
-                            AppText(
-                                text = "Back",
-                                style = AppTheme.typography.body.copy(fontWeight = FontWeight.Medium),
-                                color = colors.inkMuted,
-                            )
-                        }
+                        )
                     }
                 }
 
@@ -218,7 +237,7 @@ fun OnboardingScreen(
                 Box(modifier = Modifier.width(68.dp), contentAlignment = Alignment.CenterEnd) {
                     AppPressScaleBox(
                         onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            feedback?.tap()
                             onSetLanguage(if (language == AppLanguage.PA) AppLanguage.EN else AppLanguage.PA)
                         },
                         modifier = Modifier.padding(vertical = 8.dp),
@@ -258,11 +277,11 @@ fun OnboardingScreen(
                     modifier = Modifier.fillMaxSize(),
                 ) { activeStep ->
                     when (activeStep) {
-                        0 -> WelcomeStep()
+                        0 -> WelcomeStep(chromeAlpha = chromeAlpha)
                         1 -> RoleStep(
                             selectedRole = selectedRole,
                             onSelectRole = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                feedback?.tap()
                                 selectedRole = it
                             },
                         )
@@ -275,7 +294,10 @@ fun OnboardingScreen(
                             errorShakeOffset = errorShake.value,
                             onEmailChange = { email = it },
                             onPasswordChange = { password = it },
-                            onTogglePasswordVisible = { passwordVisible = !passwordVisible },
+                            onTogglePasswordVisible = {
+                                feedback?.tap()
+                                passwordVisible = !passwordVisible
+                            },
                         )
                     }
                 }
@@ -285,6 +307,7 @@ fun OnboardingScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer { alpha = chromeAlpha }
                     .padding(top = 12.dp, bottom = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -298,10 +321,11 @@ fun OnboardingScreen(
                     icon = if (step < 2 || !authBusy) AppIcons.ArrowRight else null,
                     enabled = if (step < 2) true else (!authBusy && email.isNotBlank() && password.length >= 6),
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         if (step < 2) {
+                            feedback?.tap()
                             step = (step + 1).coerceAtMost(2)
                         } else {
+                            feedback?.confirm()
                             onSignInSupabase(email, password, storeCode)
                         }
                     },
@@ -337,7 +361,7 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun WelcomeStep() {
+private fun WelcomeStep(chromeAlpha: Float) {
     val colors = AppTheme.colors
     val strings = AppTheme.strings
     val reducedMotion = AppTheme.reducedMotion
@@ -380,7 +404,11 @@ private fun WelcomeStep() {
             contentAlignment = Alignment.Center,
         ) {
             if (!reducedMotion) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = chromeAlpha },
+                ) {
                     val phase = driftState.value
                     val cx = size.width / 2f
                     val cy = size.height / 2f
@@ -436,7 +464,9 @@ private fun WelcomeStep() {
             style = AppTheme.typography.body.copy(fontSize = 15.5.sp, lineHeight = 23.sp),
             color = colors.inkMuted,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier
+                .padding(horizontal = 14.dp)
+                .graphicsLayer { alpha = chromeAlpha },
         )
     }
 }

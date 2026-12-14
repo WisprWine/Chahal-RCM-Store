@@ -58,6 +58,7 @@ import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
 import com.ledgerops.counter.core.designsystem.DirectionalTabContent
 import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
+import com.ledgerops.counter.core.designsystem.LocalAppFeedback
 import com.ledgerops.counter.core.designsystem.appGlassSurface
 import com.ledgerops.counter.core.designsystem.horizontalEdgeFade
 import com.ledgerops.counter.ui.ActiveSheet
@@ -99,6 +100,7 @@ fun AddEditItemSheet(
         if (sheet == null) return@AppSheetOverlay
         val colors = AppTheme.colors
         val strings = AppTheme.strings
+        val feedback = LocalAppFeedback.current
         val existing = sheet.existing
 
         var photoPath by remember(existing?.item?.id) { mutableStateOf(existing?.item?.photoPath ?: "") }
@@ -221,7 +223,10 @@ fun AddEditItemSheet(
                         val chosen = shelf.id == shelfId
                         val label = if (language == AppLanguage.PA) shelf.namePa else shelf.nameEn
                         AppPressScaleBox(
-                            onClick = { shelfId = shelf.id },
+                            onClick = {
+                                feedback?.tap()
+                                shelfId = shelf.id
+                            },
                             modifier = Modifier
                                 .appGlassSurface(
                                     shape = CircleShape,
@@ -348,9 +353,9 @@ fun AddEditItemSheet(
                                             .padding(horizontal = 6.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
-                                        AppText(text = "100g · ₹$p100", style = AppTheme.typography.mono, color = colors.inkMuted)
-                                        AppText(text = "250g · ₹$p250", style = AppTheme.typography.mono, color = colors.inkMuted)
-                                        AppText(text = "500g · ₹$p500", style = AppTheme.typography.mono, color = colors.price)
+                                        AppText(text = "100g: ₹$p100", style = AppTheme.typography.mono, color = colors.inkMuted)
+                                        AppText(text = "250g: ₹$p250", style = AppTheme.typography.mono, color = colors.inkMuted)
+                                        AppText(text = "500g: ₹$p500", style = AppTheme.typography.mono, color = colors.price)
                                     }
                                 }
                             }
@@ -362,7 +367,10 @@ fun AddEditItemSheet(
             // Section 4: Optional Details Drawer (no barcode clutter)
             AppSettingsGroup {
                 AppPressScaleBox(
-                    onClick = { optionalExpanded = !optionalExpanded },
+                    onClick = {
+                        feedback?.tap()
+                        optionalExpanded = !optionalExpanded
+                    },
                     scaleOnPress = 0.99f,
                     modifier = Modifier
                         .fillMaxWidth()

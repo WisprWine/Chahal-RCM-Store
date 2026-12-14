@@ -206,6 +206,8 @@ class AppFeedback(
     }
 }
 
+val LocalAppFeedback = androidx.compose.runtime.staticCompositionLocalOf<AppFeedback?> { null }
+
 @Composable
 fun rememberAppFeedback(soundEnabled: Boolean): AppFeedback {
     val view = LocalView.current

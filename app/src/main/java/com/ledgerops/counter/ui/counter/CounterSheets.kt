@@ -79,6 +79,7 @@ import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
 import com.ledgerops.counter.core.designsystem.DirectionalTabContent
 import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
+import com.ledgerops.counter.core.designsystem.LocalAppFeedback
 import com.ledgerops.counter.core.designsystem.RollingCounterText
 import com.ledgerops.counter.core.designsystem.appGlassSurface
 import com.ledgerops.counter.core.designsystem.directionalSlideTransform
@@ -446,6 +447,7 @@ fun CheckoutSheet(
                     onDoneReset = onDoneReset,
                 )
             } else {
+                val feedback = LocalAppFeedback.current
                 var itemsExpanded by remember { mutableStateOf(false) }
                 var customCashOpen by remember { mutableStateOf(false) }
                 val chevronRotation by animateFloatAsState(
@@ -484,7 +486,10 @@ fun CheckoutSheet(
                         }
 
                         AppPressScaleBox(
-                            onClick = { itemsExpanded = !itemsExpanded },
+                            onClick = {
+                                feedback?.tap()
+                                itemsExpanded = !itemsExpanded
+                            },
                             modifier = Modifier
                                 .appGlassSurface(shape = CircleShape, fillColor = colors.surface)
                                 .padding(horizontal = 14.dp, vertical = 9.dp),
@@ -674,6 +679,7 @@ fun CheckoutSheet(
                                             val selected = !customCashOpen && sheet.cashReceived == amt
                                             AppPressScaleBox(
                                                 onClick = {
+                                                    feedback?.tap()
                                                     customCashOpen = false
                                                     onUpdateSheet { it.copy(cashReceived = amt) }
                                                 },
@@ -693,7 +699,10 @@ fun CheckoutSheet(
                                             }
                                         }
                                         AppPressScaleBox(
-                                            onClick = { customCashOpen = !customCashOpen },
+                                            onClick = {
+                                                feedback?.tap()
+                                                customCashOpen = !customCashOpen
+                                            },
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .height(44.dp)
@@ -744,7 +753,7 @@ fun CheckoutSheet(
                                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                             AppText(text = "UPI / PhonePe / GPay", style = AppTheme.typography.bodyBold)
                                             AppText(
-                                                text = "Instant transfer · Exact amount",
+                                                text = "Instant transfer",
                                                 style = AppTheme.typography.label,
                                                 color = colors.inkMuted,
                                             )
@@ -807,7 +816,10 @@ fun CheckoutSheet(
                                                         label = "khataCheckScale",
                                                     )
                                                     AppPressScaleBox(
-                                                        onClick = { onUpdateSheet { it.copy(selectedCustomerId = customer.id) } },
+                                                        onClick = {
+                                                            feedback?.tap()
+                                                            onUpdateSheet { it.copy(selectedCustomerId = customer.id) }
+                                                        },
                                                         scaleOnPress = 0.985f,
                                                         modifier = Modifier
                                                             .fillMaxWidth()
@@ -936,7 +948,7 @@ fun CheckoutSheet(
 
                     Spacer(Modifier.height(20.dp))
                     AppPrimaryButton(
-                        text = "${strings.completeSale} · ₹$animatedTotal",
+                        text = "${strings.completeSale}  ₹$animatedTotal",
                         icon = AppIcons.ArrowRight,
                         onClick = onConfirmSale,
                         enabled = basket.isNotEmpty() && (sheet.paymentMethod != PaymentMethod.TAB || sheet.selectedCustomerId != null),
@@ -1189,8 +1201,13 @@ private fun SaleCompletionHero(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            val badgeLabel = if (paymentMethod == PaymentMethod.TAB && customerName != null) {
+                customerName
+            } else {
+                "$methodLabel Payment"
+            }
             AppBadge(
-                text = "PAID · $methodLabel".uppercase(),
+                text = badgeLabel.uppercase(),
                 color = if (colors.isDark) Color.Black else colors.surface,
                 textColor = colors.price,
                 glassBorder = true,
@@ -1212,7 +1229,7 @@ private fun SaleCompletionHero(
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             AppText(text = strings.saleRecorded, style = AppTheme.typography.title.copy(fontSize = 19.sp))
                             AppText(
-                                text = "$itemCount ${if (itemCount == 1) strings.itemSingular else strings.itemPlural} · Saved to Bills",
+                                text = "$itemCount ${if (itemCount == 1) strings.itemSingular else strings.itemPlural} saved to Bills",
                                 style = AppTheme.typography.label,
                                 color = colors.inkMuted,
                             )
@@ -1312,10 +1329,14 @@ private fun SaleCompletionHero(
         }
 
         // Act 4: Tactile Next Customer pill gliding up into thumb reach
+        val heroFeedback = LocalAppFeedback.current
         AppPrimaryButton(
             text = strings.nextCustomer,
             icon = AppIcons.ArrowRight,
-            onClick = onDoneReset,
+            onClick = {
+                heroFeedback?.tap()
+                onDoneReset()
+            },
             height = 56.dp,
             modifier = Modifier
                 .fillMaxWidth()

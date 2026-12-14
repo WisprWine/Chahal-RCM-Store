@@ -8,16 +8,13 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,9 +63,12 @@ import com.ledgerops.counter.core.designsystem.AppTextField
 import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
 import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
+import com.ledgerops.counter.core.designsystem.LocalAppFeedback
+import com.ledgerops.counter.core.designsystem.OneUiCollapsingScaffold
 import com.ledgerops.counter.core.designsystem.ThemePreference
 import com.ledgerops.counter.core.designsystem.appGlassSurface
 import com.ledgerops.counter.core.designsystem.directionalSlideTransform
+import com.ledgerops.counter.core.designsystem.rememberOneUiCollapseState
 import com.ledgerops.counter.ui.StoreUiState
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -96,121 +96,129 @@ fun UnifiedSettingsScreen(
     onSwitchLocalRole: (UserRole) -> Unit,
     onSwitchAccount: () -> Unit,
     onSignOut: () -> Unit,
+    onReplayOnboarding: () -> Unit,
     onInGlassSubpageChange: (Boolean) -> Unit,
     onClose: () -> Unit,
 ) {
     val colors = AppTheme.colors
     val strings = AppTheme.strings
+    val feedback = LocalAppFeedback.current
     var page by remember { mutableStateOf(SettingsPage.ROOT) }
     var lastOrdinal by remember { mutableStateOf(0) }
+
+    val collapseRoot = rememberOneUiCollapseState()
+    val collapseAccount = rememberOneUiCollapseState()
+    val collapseAppearance = rememberOneUiCollapseState()
+    val collapseGlass = rememberOneUiCollapseState()
+    val collapseShop = rememberOneUiCollapseState()
+    val collapseAbout = rememberOneUiCollapseState()
+
+    val scrollRoot = rememberScrollState()
+    val scrollAccount = rememberScrollState()
+    val scrollAppearance = rememberScrollState()
+    val scrollGlass = rememberScrollState()
+    val scrollShop = rememberScrollState()
+    val scrollAbout = rememberScrollState()
 
     LaunchedEffect(page) {
         onInGlassSubpageChange(page == SettingsPage.LIQUID_GLASS)
     }
 
     fun navigateTo(target: SettingsPage) {
+        feedback?.tap()
         lastOrdinal = page.ordinal
         page = target
     }
 
     fun navigateBack() {
+        feedback?.tap()
         when (page) {
             SettingsPage.ROOT -> onClose()
-            SettingsPage.LIQUID_GLASS -> navigateTo(SettingsPage.APPEARANCE)
-            else -> navigateTo(SettingsPage.ROOT)
+            SettingsPage.LIQUID_GLASS -> {
+                lastOrdinal = page.ordinal
+                page = SettingsPage.APPEARANCE
+            }
+            else -> {
+                lastOrdinal = page.ordinal
+                page = SettingsPage.ROOT
+            }
         }
     }
 
     val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
     NavigationBackHandler(
         state = backState,
-        isBackEnabled = page != SettingsPage.ROOT,
+        isBackEnabled = true,
         onBackCompleted = ::navigateBack,
     )
 
-    val pageTitle = when (page) {
-        SettingsPage.ROOT -> strings.settingsTitle
-        SettingsPage.ACCOUNT -> strings.accountTitle
-        SettingsPage.APPEARANCE -> strings.displayPrefs
-        SettingsPage.LIQUID_GLASS -> strings.glassTitle
-        SettingsPage.SHOP -> strings.shopShelvesTitle
-        SettingsPage.ABOUT -> strings.aboutTitle
-    }
-
-    Column(
+    AnimatedContent(
+        targetState = page,
+        transitionSpec = {
+            directionalSlideTransform<SettingsPage>(
+                isForward = targetState.ordinal >= lastOrdinal,
+                offsetFraction = 3,
+            )
+        },
+        label = "unifiedSettingsSubPage",
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.background)
-            .statusBarsPadding(),
-    ) {
-        // Unified Domchat Settings Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (page == SettingsPage.ROOT) {
-                AppTonalPill(
-                    text = strings.close,
-                    onClick = onClose,
-                )
-            } else {
-                AppPressScaleBox(
-                    onClick = ::navigateBack,
-                    modifier = Modifier
-                        .height(40.dp)
-                        .appGlassSurface(shape = CircleShape, fillColor = colors.surfaceSubtle)
-                        .padding(horizontal = 14.dp),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AppIcon(imageVector = AppIcons.ChevronLeft, tint = colors.ink, size = 16.dp)
-                        AppText(
-                            text = if (page == SettingsPage.LIQUID_GLASS) strings.displayPrefs else "Settings",
-                            style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.ink,
-                        )
-                    }
-                }
-            }
-
-            AppText(
-                text = pageTitle,
-                style = AppTheme.typography.title.copy(fontSize = 19.sp),
-                color = colors.ink,
-            )
-
-            if (page == SettingsPage.LIQUID_GLASS) {
-                AppTonalPill(text = "Reset", onClick = onResetGlassConfig)
-            } else {
-                Spacer(Modifier.size(64.dp))
-            }
+            .background(colors.background),
+    ) { activePage ->
+        val pageTitle = when (activePage) {
+            SettingsPage.ROOT -> strings.settingsTitle
+            SettingsPage.ACCOUNT -> strings.accountTitle
+            SettingsPage.APPEARANCE -> strings.displayPrefs
+            SettingsPage.LIQUID_GLASS -> strings.glassTitle
+            SettingsPage.SHOP -> strings.shopShelvesTitle
+            SettingsPage.ABOUT -> strings.aboutTitle
         }
+        val activeCollapse = when (activePage) {
+            SettingsPage.ROOT -> collapseRoot
+            SettingsPage.ACCOUNT -> collapseAccount
+            SettingsPage.APPEARANCE -> collapseAppearance
+            SettingsPage.LIQUID_GLASS -> collapseGlass
+            SettingsPage.SHOP -> collapseShop
+            SettingsPage.ABOUT -> collapseAbout
+        }
+        val activeScroll = when (activePage) {
+            SettingsPage.ROOT -> scrollRoot
+            SettingsPage.ACCOUNT -> scrollAccount
+            SettingsPage.APPEARANCE -> scrollAppearance
+            SettingsPage.LIQUID_GLASS -> scrollGlass
+            SettingsPage.SHOP -> scrollShop
+            SettingsPage.ABOUT -> scrollAbout
+        }
+        val bottomSpace = if (activePage == SettingsPage.LIQUID_GLASS) 136.dp else 44.dp
 
-        AnimatedContent(
-            targetState = page,
-            transitionSpec = {
-                directionalSlideTransform<SettingsPage>(
-                    isForward = targetState.ordinal >= lastOrdinal,
-                    offsetFraction = 4,
+        OneUiCollapsingScaffold(
+            title = pageTitle,
+            collapseState = activeCollapse,
+            navigationIcon = {
+                AppIconCircleButton(
+                    icon = AppIcons.ChevronLeft,
+                    contentDescription = "Back",
+                    onClick = ::navigateBack,
                 )
             },
-            label = "unifiedSettingsSubPage",
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        ) { activePage ->
-            val bottomSpace = if (activePage == SettingsPage.LIQUID_GLASS) 136.dp else 40.dp
+            actions = {
+                if (activePage == SettingsPage.LIQUID_GLASS) {
+                    AppTonalPill(
+                        text = "Reset",
+                        onClick = {
+                            feedback?.undo()
+                            onResetGlassConfig()
+                        },
+                    )
+                }
+            },
+        ) { topInsetPadding ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(activeScroll)
                     .padding(horizontal = 20.dp)
-                    .padding(top = 8.dp, bottom = bottomSpace)
+                    .padding(top = topInsetPadding, bottom = bottomSpace)
                     .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
@@ -219,12 +227,22 @@ fun UnifiedSettingsScreen(
                         state = state,
                         onSetSound = onSetSound,
                         onOpenPage = ::navigateTo,
+                        onReplayOnboarding = {
+                            feedback?.tap()
+                            onReplayOnboarding()
+                        },
                     )
                     SettingsPage.ACCOUNT -> SettingsAccountContent(
                         state = state,
                         onSwitchLocalRole = onSwitchLocalRole,
-                        onSwitchAccount = onSwitchAccount,
-                        onSignOut = onSignOut,
+                        onSwitchAccount = {
+                            feedback?.tap()
+                            onSwitchAccount()
+                        },
+                        onSignOut = {
+                            feedback?.tap()
+                            onSignOut()
+                        },
                     )
                     SettingsPage.APPEARANCE -> SettingsAppearanceContent(
                         state = state,
@@ -236,15 +254,32 @@ fun UnifiedSettingsScreen(
                     SettingsPage.LIQUID_GLASS -> SettingsLiquidGlassContent(
                         config = state.prefs.glassConfig,
                         onUpdateConfig = onUpdateGlassConfig,
-                        onSetTheme = onSetTheme,
+                        onSetTheme = { pref ->
+                            feedback?.tap()
+                            onSetTheme(pref)
+                        },
                     )
                     SettingsPage.SHOP -> SettingsShopContent(
                         state = state,
-                        onAddShelf = onAddShelf,
-                        onMoveShelf = onMoveShelf,
-                        onPopulateMockData = onPopulateMockData,
+                        onAddShelf = { name ->
+                            feedback?.confirm()
+                            onAddShelf(name)
+                        },
+                        onMoveShelf = { idx, delta ->
+                            feedback?.tap()
+                            onMoveShelf(idx, delta)
+                        },
+                        onPopulateMockData = {
+                            feedback?.confirm()
+                            onPopulateMockData()
+                        },
                     )
-                    SettingsPage.ABOUT -> SettingsAboutContent()
+                    SettingsPage.ABOUT -> SettingsAboutContent(
+                        onReplayOnboarding = {
+                            feedback?.tap()
+                            onReplayOnboarding()
+                        },
+                    )
                 }
             }
         }
@@ -256,6 +291,7 @@ private fun SettingsRootContent(
     state: StoreUiState,
     onSetSound: (Boolean) -> Unit,
     onOpenPage: (SettingsPage) -> Unit,
+    onReplayOnboarding: () -> Unit,
 ) {
     val colors = AppTheme.colors
     val strings = AppTheme.strings
@@ -321,17 +357,9 @@ private fun SettingsRootContent(
     // Main Settings Groups
     AppSettingsGroup(title = "GENERAL") {
         AppSettingsNavRow(
-            title = strings.accountTitle,
-            subtitle = "Role, sign in & session",
-            value = if (state.isAdmin) strings.ownerRoleTitle else strings.staffRoleTitle,
-            leadingIcon = AppIcons.Lock,
-            onClick = { onOpenPage(SettingsPage.ACCOUNT) },
-        )
-        AppSettingsDivider()
-        AppSettingsNavRow(
             title = strings.displayPrefs,
             subtitle = "Theme, language & liquid glass",
-            value = "$themeSummary · $langSummary",
+            value = "$themeSummary, $langSummary",
             leadingIcon = AppIcons.Sliders,
             onClick = { onOpenPage(SettingsPage.APPEARANCE) },
         )
@@ -381,6 +409,13 @@ private fun SettingsRootContent(
     }
 
     AppSettingsGroup(title = "INFO") {
+        AppSettingsNavRow(
+            title = "Replay Welcome",
+            subtitle = "Watch startup & onboarding flow",
+            leadingIcon = AppIcons.ArrowRight,
+            onClick = onReplayOnboarding,
+        )
+        AppSettingsDivider()
         AppSettingsNavRow(
             title = "${strings.aboutTitle} ${strings.storeName}",
             subtitle = "Version & store setup",
@@ -861,7 +896,7 @@ private fun SettingsShopContent(
 }
 
 @Composable
-private fun SettingsAboutContent() {
+private fun SettingsAboutContent(onReplayOnboarding: () -> Unit) {
     val colors = AppTheme.colors
     val strings = AppTheme.strings
 
@@ -896,6 +931,15 @@ private fun SettingsAboutContent() {
         AppSettingsDivider()
         AccountInfoRow(label = "Billing Mode", value = "Offline-First")
     }
+
+    AppSettingsGroup(title = "WALKTHROUGH") {
+        AppSettingsNavRow(
+            title = "Replay Welcome",
+            subtitle = "Preview the Chahal startup & onboarding experience",
+            leadingIcon = AppIcons.ArrowRight,
+            onClick = onReplayOnboarding,
+        )
+    }
 }
 
 @Composable
@@ -907,6 +951,7 @@ private fun GlassSliderRow(
     onValueChange: (Float) -> Unit,
 ) {
     val colors = AppTheme.colors
+    val feedback = LocalAppFeedback.current
     val density = LocalDensity.current
     val thumbSizePx = with(density) { 20.dp.toPx() }
     val fraction = ((value - range.start) / (range.endInclusive - range.start).coerceAtLeast(1e-4f)).coerceIn(0f, 1f)
@@ -931,7 +976,10 @@ private fun GlassSliderRow(
                 .height(28.dp)
                 .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
                 .pointerInput(range) {
-                    detectTapGestures { offset -> updateForX(offset.x) }
+                    detectTapGestures { offset ->
+                        feedback?.tap()
+                        updateForX(offset.x)
+                    }
                 }
                 .pointerInput(range) {
                     detectDragGestures { change, _ ->

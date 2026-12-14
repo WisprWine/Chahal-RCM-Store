@@ -51,6 +51,7 @@ import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
 import com.ledgerops.counter.core.designsystem.DirectionalTabContent
 import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
+import com.ledgerops.counter.core.designsystem.LocalAppFeedback
 import com.ledgerops.counter.core.designsystem.appGlassSurface
 import com.ledgerops.counter.ui.ActiveSheet
 import com.ledgerops.counter.ui.StoreUiState
@@ -231,6 +232,7 @@ fun ToBuyDetailSheet(
         val entry = sheet?.entry ?: return@AppSheetOverlay
         val colors = AppTheme.colors
         val strings = AppTheme.strings
+        val feedback = LocalAppFeedback.current
         var confirmDelete by remember(entry.id) { mutableStateOf(false) }
         val timeText = remember(entry.createdAt) {
             DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.createdAt))
@@ -239,7 +241,7 @@ fun ToBuyDetailSheet(
 
         AppSheetHeader(
             title = entry.label.ifBlank { entry.tag },
-            subtitle = "$timeText · ${entry.createdBy}",
+            subtitle = "$timeText, ${entry.createdBy}",
             closeLabel = strings.close,
             onClose = onDismiss,
         )
@@ -289,7 +291,10 @@ fun ToBuyDetailSheet(
 
             if (!confirmDelete) {
                 AppPressScaleBox(
-                    onClick = { confirmDelete = true },
+                    onClick = {
+                        feedback?.tap()
+                        confirmDelete = true
+                    },
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
                         .padding(vertical = 4.dp),
@@ -307,7 +312,10 @@ fun ToBuyDetailSheet(
                 ) {
                     AppTonalPill(
                         text = strings.cancel,
-                        onClick = { confirmDelete = false },
+                        onClick = {
+                            feedback?.tap()
+                            confirmDelete = false
+                        },
                         modifier = Modifier.weight(1f),
                     )
                     AppTonalPill(

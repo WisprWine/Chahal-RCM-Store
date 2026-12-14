@@ -864,7 +864,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ownerUnlocked = false,
                 authError = null,
                 authNotice = null,
-                toastMessage = if (role == UserRole.ADMIN) "Signed in as Admin · $cleanName" else "Counter Mode · $cleanName",
+                toastMessage = if (role == UserRole.ADMIN) "Signed in ($cleanName)" else "Counter Mode ($cleanName)",
             )
         }
         if (preloadSampleCatalog) {

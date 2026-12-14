@@ -81,6 +81,7 @@ import com.ledgerops.counter.core.designsystem.AppTheme
 import com.ledgerops.counter.core.designsystem.AppTonalPill
 import com.ledgerops.counter.core.designsystem.DirectionalTabContent
 import com.ledgerops.counter.core.designsystem.GlidingSegmentedTabs
+import com.ledgerops.counter.core.designsystem.LocalAppFeedback
 import com.ledgerops.counter.core.designsystem.RollingCounterText
 import com.ledgerops.counter.core.designsystem.appGlassSurface
 import com.ledgerops.counter.ui.ActiveSheet
@@ -461,7 +462,7 @@ private fun LazyListScope.returnsSectionItems(
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             AppText(text = ret.label, style = AppTheme.typography.bodyBold, maxLines = 1)
                             AppText(
-                                text = "${ret.supplierName} · ${if (ret.credited) strings.statusCredited else strings.statusWaiting}",
+                                text = "${ret.supplierName}, ${if (ret.credited) strings.statusCredited else strings.statusWaiting}",
                                 style = AppTheme.typography.label,
                                 color = if (ret.credited) colors.price else colors.inkMuted,
                                 maxLines = 1,
@@ -1280,8 +1281,9 @@ fun LedgerAdjustSheet(
             }
         }
 
-        val pagePrefix = if (sheet.notebookPage.isNotBlank()) "${sheet.notebookPage} · " else ""
+        val pagePrefix = if (sheet.notebookPage.isNotBlank()) "${sheet.notebookPage}, " else ""
         val subtitleText = pagePrefix + if (sheet.isSupplier) "Due ₹${sheet.currentBalance}" else "Khata Due ₹${sheet.currentBalance}"
+        val feedback = LocalAppFeedback.current
 
         AppSheetHeader(
             title = sheet.name,
@@ -1297,7 +1299,10 @@ fun LedgerAdjustSheet(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         listOf(100, 500, sheet.currentBalance).distinct().filter { it > 0 }.forEach { preset ->
                             AppPressScaleBox(
-                                onClick = { amountText = preset.toString() },
+                                onClick = {
+                                    feedback?.tap()
+                                    amountText = preset.toString()
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(46.dp)
@@ -1370,7 +1375,10 @@ fun LedgerAdjustSheet(
             // Edit Name / Notebook Page # / Delete
             AppSettingsGroup {
                 AppPressScaleBox(
-                    onClick = { editOpen = !editOpen },
+                    onClick = {
+                        feedback?.tap()
+                        editOpen = !editOpen
+                    },
                     scaleOnPress = 0.99f,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1415,7 +1423,10 @@ fun LedgerAdjustSheet(
 
                         if (!confirmDelete) {
                             AppPressScaleBox(
-                                onClick = { confirmDelete = true },
+                                onClick = {
+                                    feedback?.tap()
+                                    confirmDelete = true
+                                },
                                 modifier = Modifier
                                     .align(Alignment.CenterHorizontally)
                                     .padding(top = 4.dp),
@@ -1428,7 +1439,14 @@ fun LedgerAdjustSheet(
                             }
                         } else {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                AppTonalPill(text = strings.cancel, onClick = { confirmDelete = false }, modifier = Modifier.weight(1f))
+                                AppTonalPill(
+                                    text = strings.cancel,
+                                    onClick = {
+                                        feedback?.tap()
+                                        confirmDelete = false
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
                                 AppTonalPill(
                                     text = "Remove",
                                     onClick = { onDeleteParty(sheet.isSupplier, sheet.id) },

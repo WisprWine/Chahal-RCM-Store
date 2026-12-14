@@ -10,10 +10,8 @@
 package com.ledgerops.counter.core.backdrop.shadow
 
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
@@ -85,11 +83,6 @@ internal class InnerShadowNode(
     private var clipPath: Path? = null
 
     private var prevRadius = Float.NaN
-    private var prevOffsetX = Float.NaN
-    private var prevOffsetY = Float.NaN
-    private var prevColor = Color.Unspecified
-    private var prevSize = Size.Unspecified
-    private var prevOutline: Outline? = null
 
     override fun ContentDrawScope.draw() {
         drawContent()
@@ -116,40 +109,29 @@ internal class InnerShadowNode(
                     null
                 }
 
-            val sizeChanged = prevSize != size
-            val outlineChanged = prevOutline != outline
-            val shadowChanged = prevRadius != radius || prevOffsetX != offsetX || prevOffsetY != offsetY || prevColor != shadow.color
-
-            if (sizeChanged || outlineChanged || shadowChanged) {
-                configurePaint(shadow)
-                if (prevRadius != radius) {
-                    shadowLayer.renderEffect =
-                        if (radius > 0f) {
-                            BlurEffect(radius, radius, TileMode.Decal)
-                        } else {
-                            null
-                        }
-                }
-                shadowLayer.record {
-                    val canvas = drawContext.canvas
-                    canvas.save()
-                    canvas.clipOutline(outline, clipPath)
-                    canvas.drawOutline(outline, paint)
-                    canvas.translate(offsetX, offsetY)
-                    canvas.drawOutline(outline, ShadowMaskPaint)
-                    canvas.translate(-offsetX, -offsetY)
-                    canvas.restore()
-                }
-                prevRadius = radius
-                prevOffsetX = offsetX
-                prevOffsetY = offsetY
-                prevColor = shadow.color
-                prevSize = size
-                prevOutline = outline
-            }
+            configurePaint(shadow)
 
             shadowLayer.alpha = shadow.alpha
             shadowLayer.blendMode = shadow.blendMode
+            if (prevRadius != radius) {
+                shadowLayer.renderEffect =
+                    if (radius > 0f) {
+                        BlurEffect(radius, radius, TileMode.Decal)
+                    } else {
+                        null
+                    }
+                prevRadius = radius
+            }
+            shadowLayer.record {
+                val canvas = drawContext.canvas
+                canvas.save()
+                canvas.clipOutline(outline, clipPath)
+                canvas.drawOutline(outline, paint)
+                canvas.translate(offsetX, offsetY)
+                canvas.drawOutline(outline, ShadowMaskPaint)
+                canvas.translate(-offsetX, -offsetY)
+                canvas.restore()
+            }
 
             val canvas = drawContext.canvas
             canvas.save()
