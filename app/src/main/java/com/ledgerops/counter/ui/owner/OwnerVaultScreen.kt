@@ -54,7 +54,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.ledgerops.counter.core.database.CreditorEntity
 import com.ledgerops.counter.core.database.CreditorTxnEntity
+import com.ledgerops.counter.core.database.CustomerEntity
 import com.ledgerops.counter.core.database.ItemWithVariants
 import com.ledgerops.counter.core.database.PaymentMethod
 import com.ledgerops.counter.core.database.PricingType
@@ -389,7 +391,6 @@ private fun OwnerVaultLockGate(
     }
 }
 
-@Composable
 private fun LazyListScope.returnsSectionItems(
     stockReturns: List<StockReturnEntity>,
     onOpenSnapReturn: () -> Unit,
@@ -415,7 +416,7 @@ private fun LazyListScope.returnsSectionItems(
             val strings = AppTheme.strings
             AppText(
                 text = strings.returnsTitle.uppercase(),
-                style = AppTheme.typography.sectionCaps,
+                style = AppTheme.typography.label.copy(letterSpacing = 0.8.sp, fontWeight = FontWeight.SemiBold),
                 color = colors.inkMuted,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )

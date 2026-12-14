@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -79,6 +80,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -175,6 +177,7 @@ fun AppPressScaleBox(
     contentAlignment: Alignment = Alignment.Center,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val view = LocalView.current
     val reducedMotion = AppTheme.reducedMotion
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -485,6 +488,7 @@ fun <T> GlidingSegmentedTabs(
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
+    val view = LocalView.current
     val reducedMotion = AppTheme.reducedMotion
     val selectedIndex = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
     val count = items.size.coerceAtLeast(1)
@@ -574,6 +578,7 @@ fun <T : Enum<T>> DirectionalTabContent(
     modifier: Modifier = Modifier,
     content: @Composable (T) -> Unit,
 ) {
+    val view = LocalView.current
     val reducedMotion = AppTheme.reducedMotion
     AnimatedContent(
         targetState = targetState,
@@ -655,6 +660,7 @@ fun OneUiCollapsingScaffold(
     content: @Composable (topInsetPadding: Dp) -> Unit,
 ) {
     val colors = AppTheme.colors
+    val view = LocalView.current
     val reducedMotion = AppTheme.reducedMotion
     val density = LocalDensity.current
     val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
@@ -1027,6 +1033,7 @@ fun AppSwitch(
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
+    val view = LocalView.current
     val reducedMotion = AppTheme.reducedMotion
     val density = LocalDensity.current
     val maxPx = with(density) { 22.dp.toPx() }

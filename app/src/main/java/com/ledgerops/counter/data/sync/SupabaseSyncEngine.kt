@@ -397,7 +397,7 @@ class SyncWorker(
         }
     }
 
-    private fun resolveLocalPhoto(
+    private suspend fun resolveLocalPhoto(
         remoteRef: String,
         baseUrl: String,
         anonKey: String,
