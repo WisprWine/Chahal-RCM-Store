@@ -128,12 +128,12 @@ fun UnifiedSettingsScreen(
     )
 
     val pageTitle = when (page) {
-        SettingsPage.ROOT -> "Settings"
-        SettingsPage.ACCOUNT -> "Account"
+        SettingsPage.ROOT -> strings.settingsTitle
+        SettingsPage.ACCOUNT -> strings.accountTitle
         SettingsPage.APPEARANCE -> strings.displayPrefs
         SettingsPage.LIQUID_GLASS -> strings.glassTitle
-        SettingsPage.SHOP -> "Shop & Shelves"
-        SettingsPage.ABOUT -> "About"
+        SettingsPage.SHOP -> strings.shopShelvesTitle
+        SettingsPage.ABOUT -> strings.aboutTitle
     }
 
     Column(
@@ -320,9 +320,9 @@ private fun SettingsRootContent(
     // Main Settings Groups
     AppSettingsGroup(title = "GENERAL") {
         AppSettingsNavRow(
-            title = "Account",
+            title = strings.accountTitle,
             subtitle = "Role, sign in & session",
-            value = if (state.isAdmin) "Owner" else "Staff",
+            value = if (state.isAdmin) strings.ownerRoleTitle else strings.staffRoleTitle,
             leadingIcon = AppIcons.Lock,
             onClick = { onOpenPage(SettingsPage.ACCOUNT) },
         )
@@ -370,9 +370,9 @@ private fun SettingsRootContent(
     if (state.isAdmin) {
         AppSettingsGroup(title = "STORE") {
             AppSettingsNavRow(
-                title = "Shop & Shelves",
+                title = strings.shopShelvesTitle,
                 subtitle = "Arrange counter sections & demo pack",
-                value = "${state.shelves.size} shelves",
+                value = "${state.shelves.size} ${strings.shelvesHeading.lowercase()}",
                 leadingIcon = AppIcons.CounterGrid,
                 onClick = { onOpenPage(SettingsPage.SHOP) },
             )
@@ -381,7 +381,7 @@ private fun SettingsRootContent(
 
     AppSettingsGroup(title = "INFO") {
         AppSettingsNavRow(
-            title = "About ${strings.storeName}",
+            title = "${strings.aboutTitle} ${strings.storeName}",
             subtitle = "Version & store setup",
             value = "v${BuildConfig.VERSION_NAME}",
             leadingIcon = AppIcons.Droplet,
@@ -398,8 +398,9 @@ private fun SettingsAccountContent(
     onSignOut: () -> Unit,
 ) {
     val colors = AppTheme.colors
+    val strings = AppTheme.strings
     val account = state.prefs.account
-    val displayName = account.displayName.ifBlank { if (state.isAdmin) "Owner" else "Counter Staff" }
+    val displayName = account.displayName.ifBlank { if (state.isAdmin) strings.ownerRoleTitle else strings.staffRoleTitle }
 
     AppSettingsGroup(title = "IDENTITY") {
         AccountInfoRow(label = "Name", value = displayName)
@@ -451,7 +452,7 @@ private fun SettingsAccountContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppText(
-                    text = if (account.isOfflineLocal) "Sign In with Account" else "Switch Account",
+                    text = if (account.isOfflineLocal) strings.signInBtn else strings.switchAccountLabel,
                     style = AppTheme.typography.bodyBold,
                 )
                 AppIcon(imageVector = AppIcons.ArrowRight, tint = colors.inkMuted, size = 16.dp)
@@ -471,7 +472,7 @@ private fun SettingsAccountContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppText(
-                    text = "Sign Out",
+                    text = strings.signOutLabel,
                     style = AppTheme.typography.bodyBold,
                     color = colors.danger,
                 )

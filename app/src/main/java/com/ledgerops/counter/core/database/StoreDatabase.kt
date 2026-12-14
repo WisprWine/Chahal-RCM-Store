@@ -6,6 +6,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 class StoreTypeConverters {
     @TypeConverter
@@ -42,7 +44,7 @@ class StoreTypeConverters {
         TabEntryEntity::class,
         SyncOutboxEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(StoreTypeConverters::class)
@@ -56,11 +58,20 @@ abstract class StoreDatabase : RoomDatabase() {
     abstract fun syncOutboxDao(): SyncOutboxDao
 
     companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE creditors ADD COLUMN notebookPage TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE customers ADD COLUMN notebookPage TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun build(context: Context): StoreDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 StoreDatabase::class.java,
                 "counter_ledger.db",
-            ).build()
+            )
+                .addMigrations(MIGRATION_1_2)
+                .build()
     }
 }

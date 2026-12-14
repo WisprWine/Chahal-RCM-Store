@@ -114,6 +114,7 @@ fun OnboardingScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
+    val strings = AppTheme.strings
     val haptics = LocalHapticFeedback.current
     var step by remember { mutableIntStateOf(0) }
     var selectedRole by remember { mutableStateOf(UserRole.ADMIN) }
@@ -287,9 +288,9 @@ fun OnboardingScreen(
             ) {
                 AppPrimaryButton(
                     text = when {
-                        step < 2 -> "Continue"
+                        step < 2 -> strings.continueBtn
                         authBusy -> "Signing in…"
-                        else -> "Sign In"
+                        else -> strings.signInBtn
                     },
                     icon = if (step < 2 || !authBusy) AppIcons.ArrowRight else null,
                     enabled = if (step < 2) true else (!authBusy && email.isNotBlank() && password.length >= 6),
@@ -320,7 +321,7 @@ fun OnboardingScreen(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                         ) {
                             AppText(
-                                text = "Continue offline",
+                                text = strings.continueOfflineBtn,
                                 style = AppTheme.typography.label.copy(fontWeight = FontWeight.Medium),
                                 color = colors.inkMuted,
                             )
@@ -428,6 +429,7 @@ private fun RoleStep(
     onSelectRole: (UserRole) -> Unit,
 ) {
     val colors = AppTheme.colors
+    val strings = AppTheme.strings
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -437,11 +439,11 @@ private fun RoleStep(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             AppText(
-                text = "Who uses this phone?",
+                text = strings.roleHeading,
                 style = AppTheme.typography.displayHero.copy(fontSize = 34.sp, lineHeight = 40.sp),
             )
             AppText(
-                text = "Counter Staff phones keep the Owner tab completely hidden so billing stays simple.",
+                text = strings.roleSub,
                 style = AppTheme.typography.body.copy(fontSize = 15.sp, lineHeight = 22.sp),
                 color = colors.inkMuted,
             )
@@ -449,14 +451,14 @@ private fun RoleStep(
 
         AppSettingsGroup {
             RoleOptionRow(
-                title = "Owner",
+                title = strings.ownerRoleTitle,
                 subtitle = "Counter, To Buy, Bills, plus Owner Vault for prices, returns & khata.",
                 selected = selectedRole == UserRole.ADMIN,
                 onClick = { onSelectRole(UserRole.ADMIN) },
             )
             AppSettingsDivider()
             RoleOptionRow(
-                title = "Counter Staff",
+                title = strings.staffRoleTitle,
                 subtitle = "Clean Counter, To Buy & Bills only. Private owner tools stay hidden.",
                 selected = selectedRole == UserRole.STAFF,
                 onClick = { onSelectRole(UserRole.STAFF) },
@@ -548,6 +550,7 @@ private fun LoginStep(
     onTogglePasswordVisible: () -> Unit,
 ) {
     val colors = AppTheme.colors
+    val strings = AppTheme.strings
 
     // Matches RoleStep exact top = 28.dp + spacing so transition NEVER shifts vertically!
     Column(
@@ -559,11 +562,11 @@ private fun LoginStep(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             AppText(
-                text = "Sign in",
+                text = strings.signInHeading,
                 style = AppTheme.typography.displayHero.copy(fontSize = 34.sp, lineHeight = 40.sp),
             )
             AppText(
-                text = "Enter the store email and password given to you.",
+                text = strings.signInSub,
                 style = AppTheme.typography.body.copy(fontSize = 15.sp, lineHeight = 22.sp),
                 color = colors.inkMuted,
             )

@@ -11,6 +11,7 @@ import com.ledgerops.counter.core.auth.SupabaseAuthClient
 import com.ledgerops.counter.core.auth.UserRole
 import com.ledgerops.counter.core.backdrop.catalog.components.GlassNavConfig
 import com.ledgerops.counter.core.database.CreditorEntity
+import com.ledgerops.counter.core.database.CreditorTxnEntity
 import com.ledgerops.counter.core.database.CustomerEntity
 import com.ledgerops.counter.core.database.HeldBasketEntity
 import com.ledgerops.counter.core.database.ItemEntity
@@ -21,6 +22,7 @@ import com.ledgerops.counter.core.database.SaleEntity
 import com.ledgerops.counter.core.database.SaleLineSnapshot
 import com.ledgerops.counter.core.database.ShelfEntity
 import com.ledgerops.counter.core.database.StockReturnEntity
+import com.ledgerops.counter.core.database.TabEntryEntity
 import com.ledgerops.counter.core.database.ToBuyEntity
 import com.ledgerops.counter.core.designsystem.AppLanguage
 import com.ledgerops.counter.core.designsystem.ThemePreference
@@ -71,6 +73,8 @@ sealed interface ActiveSheet {
         val isSupplier: Boolean,
         val id: String,
         val name: String,
+        val note: String,
+        val notebookPage: String,
         val currentBalance: Int,
     ) : ActiveSheet
     data object ManageShelves : ActiveSheet
@@ -100,7 +104,9 @@ data class StoreUiState(
     val toBuyNotes: List<ToBuyEntity> = emptyList(),
     val stockReturns: List<StockReturnEntity> = emptyList(),
     val creditors: List<CreditorEntity> = emptyList(),
+    val creditorTxns: List<CreditorTxnEntity> = emptyList(),
     val customers: List<CustomerEntity> = emptyList(),
+    val tabEntries: List<TabEntryEntity> = emptyList(),
     val pendingSyncCount: Int = 0,
     val authBusy: Boolean = false,
     val authError: String? = null,
@@ -160,12 +166,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         DbPart2(toBuy, returns, creditors, customers, pending)
     }
 
+    private val dbStream3 = combine(
+        repo.creditorTxns,
+        repo.tabEntries,
+    ) { cTxns, tEntries ->
+        cTxns to tEntries
+    }
+
     val uiState: StateFlow<StoreUiState> = combine(
         prefs.state,
         transient,
         dbStream1,
         dbStream2,
-    ) { p, ui, d1, d2 ->
+        dbStream3,
+    ) { p, ui, d1, d2, d3 ->
         val effectiveTab = if (!p.account.isAdmin && ui.activeTab == MainTab.OWNER) {
             MainTab.COUNTER
         } else {
@@ -194,7 +208,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             toBuyNotes = d2.toBuy,
             stockReturns = d2.returns,
             creditors = d2.creditors,
+            creditorTxns = d3.first,
             customers = d2.customers,
+            tabEntries = d3.second,
             pendingSyncCount = d2.pendingSyncCount,
             authBusy = ui.authBusy,
             authError = ui.authError,
@@ -455,12 +471,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val state = uiState.value
         val checkout = state.activeSheet as? ActiveSheet.Checkout ?: return
         if (state.basket.isEmpty()) return
+        val deviceLabel = state.prefs.account.displayName.ifBlank { android.os.Build.MODEL ?: "Counter" }
         viewModelScope.launch {
             repo.recordSale(
                 lines = state.basket,
                 paymentMethod = checkout.paymentMethod,
                 cashReceived = checkout.cashReceived,
                 customerId = if (checkout.paymentMethod == PaymentMethod.TAB) checkout.selectedCustomerId else null,
+                recordedBy = deviceLabel,
             )
             transient.update {
                 it.copy(activeSheet = checkout.copy(completed = true))
@@ -486,9 +504,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveToBuyNote(photoPath: String, label: String, tag: String) {
+        val who = uiState.value.prefs.account.displayName.ifBlank { "Counter" }
         viewModelScope.launch {
-            repo.addToBuyNote(photoPath, label, tag)
+            repo.addToBuyNote(photoPath, label, tag, createdBy = who)
             transient.update { it.copy(activeSheet = null, toastMessage = "Saved to To Buy") }
+            SupabaseSyncScheduler.triggerImmediate(app)
+        }
+    }
+
+    fun quickAddToBuyFromSearch(query: String) {
+        val clean = query.trim()
+        if (clean.isEmpty()) return
+        val who = uiState.value.prefs.account.displayName.ifBlank { "Counter" }
+        viewModelScope.launch {
+            repo.addToBuyNote("", clean, "Customer Asked", createdBy = who)
+            transient.update { it.copy(searchQuery = "", toastMessage = "Added \"$clean\" to To Buy") }
+            SupabaseSyncScheduler.triggerImmediate(app)
+        }
+    }
+
+    fun deleteToBuyNote(id: String) {
+        viewModelScope.launch {
+            repo.deleteToBuyNote(id)
+            transient.update { it.copy(activeSheet = null, toastMessage = "Removed") }
             SupabaseSyncScheduler.triggerImmediate(app)
         }
     }
@@ -594,16 +632,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         transient.update { it.copy(activeSheet = ActiveSheet.ReturnDetail(ret)) }
     }
 
+    fun deleteStockReturn(id: String) {
+        viewModelScope.launch {
+            repo.deleteStockReturn(id)
+            transient.update { it.copy(activeSheet = null, toastMessage = "Return removed") }
+            SupabaseSyncScheduler.triggerImmediate(app)
+        }
+    }
+
     // --- OWNER CREDITORS & CUSTOMERS ---
     fun openAddCreditor() {
         transient.update { it.copy(activeSheet = ActiveSheet.AddCreditor) }
     }
 
-    fun saveCreditor(name: String, note: String, balance: Int) {
+    fun saveCreditor(name: String, note: String, notebookPage: String, balance: Int) {
         if (name.isBlank()) return
         viewModelScope.launch {
-            repo.addCreditor(name, note, balance)
+            repo.addCreditor(name, note, notebookPage, balance)
             transient.update { it.copy(activeSheet = null, toastMessage = "Supplier added") }
+            SupabaseSyncScheduler.triggerImmediate(app)
+        }
+    }
+
+    fun updateCreditorDetails(id: String, name: String, note: String, notebookPage: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            repo.updateCreditorDetails(id, name, note, notebookPage)
+            transient.update { it.copy(activeSheet = null, toastMessage = "Supplier updated") }
+            SupabaseSyncScheduler.triggerImmediate(app)
+        }
+    }
+
+    fun deleteCreditor(id: String) {
+        viewModelScope.launch {
+            repo.deleteCreditor(id)
+            transient.update { it.copy(activeSheet = null, toastMessage = "Supplier removed") }
             SupabaseSyncScheduler.triggerImmediate(app)
         }
     }
@@ -617,13 +680,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun openLedgerAdjust(isSupplier: Boolean, id: String, name: String, currentBalance: Int) {
+    fun openLedgerAdjust(
+        isSupplier: Boolean,
+        id: String,
+        name: String,
+        note: String,
+        notebookPage: String,
+        currentBalance: Int,
+    ) {
         transient.update {
             it.copy(
                 activeSheet = ActiveSheet.LedgerAdjust(
                     isSupplier = isSupplier,
                     id = id,
                     name = name,
+                    note = note,
+                    notebookPage = notebookPage,
                     currentBalance = currentBalance,
                 ),
             )
@@ -634,19 +706,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         transient.update { it.copy(activeSheet = ActiveSheet.AddCustomer) }
     }
 
-    fun saveCustomer(name: String, note: String, openingBalance: Int) {
+    fun saveCustomer(name: String, note: String, notebookPage: String, openingBalance: Int) {
         if (name.isBlank()) return
         viewModelScope.launch {
-            repo.addCustomer(name, note, openingBalance)
+            repo.addCustomer(name, note, notebookPage, openingBalance)
             transient.update { it.copy(activeSheet = null, toastMessage = "Customer added") }
+            SupabaseSyncScheduler.triggerImmediate(app)
+        }
+    }
+
+    fun updateCustomerDetails(id: String, name: String, note: String, notebookPage: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            repo.updateCustomerDetails(id, name, note, notebookPage)
+            transient.update { it.copy(activeSheet = null, toastMessage = "Customer updated") }
+            SupabaseSyncScheduler.triggerImmediate(app)
+        }
+    }
+
+    fun deleteCustomer(id: String) {
+        viewModelScope.launch {
+            repo.deleteCustomer(id)
+            transient.update { it.copy(activeSheet = null, toastMessage = "Customer removed") }
             SupabaseSyncScheduler.triggerImmediate(app)
         }
     }
 
     fun collectFromCustomer(customerId: String, amount: Int) {
         if (amount <= 0) return
+        val who = uiState.value.prefs.account.displayName.ifBlank { "Owner" }
         viewModelScope.launch {
-            repo.recordCustomerCollection(customerId, amount)
+            repo.recordCustomerCollection(customerId, amount, recordedBy = who)
             transient.update { it.copy(activeSheet = null, toastMessage = "Collection recorded") }
             SupabaseSyncScheduler.triggerImmediate(app)
         }
@@ -711,6 +801,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repo.addShelf(name, current.size)
             showToast("Shelf added")
+            SupabaseSyncScheduler.triggerImmediate(app)
+        }
+    }
+
+    fun renameShelf(id: String, newName: String) {
+        viewModelScope.launch {
+            repo.renameShelf(id, newName)
+            showToast("Shelf renamed")
+            SupabaseSyncScheduler.triggerImmediate(app)
+        }
+    }
+
+    fun deleteShelf(id: String) {
+        viewModelScope.launch {
+            repo.deleteShelf(id)
+            showToast("Shelf removed")
+            SupabaseSyncScheduler.triggerImmediate(app)
         }
     }
 
@@ -718,6 +825,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val current = uiState.value.shelves
         viewModelScope.launch {
             repo.moveShelf(current, index, delta)
+            SupabaseSyncScheduler.triggerImmediate(app)
         }
     }
 

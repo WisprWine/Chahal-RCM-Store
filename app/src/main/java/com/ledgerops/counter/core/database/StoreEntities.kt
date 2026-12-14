@@ -145,6 +145,7 @@ data class CreditorEntity(
     val balance: Int,
     val updatedAt: Long,
     val syncStatus: SyncStatus = SyncStatus.PENDING,
+    val notebookPage: String = "",
 )
 
 @Entity(tableName = "creditor_txns")
@@ -165,6 +166,7 @@ data class CustomerEntity(
     val balance: Int,
     val updatedAt: Long,
     val syncStatus: SyncStatus = SyncStatus.PENDING,
+    val notebookPage: String = "",
 )
 
 @Entity(tableName = "tab_entries")

@@ -115,18 +115,18 @@ object DevSeedData {
 
         db.ledgerDao().upsertCreditors(
             listOf(
-                CreditorEntity("sup-1", "Main Depot", "Last bill #408 (Tuesday)", 6400, now),
-                CreditorEntity("sup-2", "Gill Flour & Grains", "Atta + Toor Dal sack", 3250, now - 1000),
-                CreditorEntity("sup-3", "Ludhiana Beverage Co.", "Cold drink crates", 1850, now - 2000),
+                CreditorEntity("sup-1", "Main Depot", "Last bill #408 (Tuesday)", 6400, now, notebookPage = "Pg 3"),
+                CreditorEntity("sup-2", "Gill Flour & Grains", "Atta + Toor Dal sack", 3250, now - 1000, notebookPage = "Pg 8"),
+                CreditorEntity("sup-3", "Ludhiana Beverage Co.", "Cold drink crates", 1850, now - 2000, notebookPage = "Pg 12"),
             ),
         )
 
         db.ledgerDao().upsertCustomers(
             listOf(
-                CustomerEntity("cust-1", "Harpreet Singh", "Street 4, near Gurdwara", 460, now),
-                CustomerEntity("cust-2", "Gurmeet Kaur", "Monthly ration family", 1240, now - 1000),
-                CustomerEntity("cust-3", "Balwinder Ji", "Dairy shop next door", 185, now - 2000),
-                CustomerEntity("cust-4", "Sukhdev Tractor", "Village road workshop", 720, now - 3000),
+                CustomerEntity("cust-1", "Harpreet Singh", "Street 4, near Gurdwara", 460, now, notebookPage = "Pg 14"),
+                CustomerEntity("cust-2", "Gurmeet Kaur", "Monthly ration family", 1240, now - 1000, notebookPage = "Pg 22"),
+                CustomerEntity("cust-3", "Balwinder Ji", "Dairy shop next door", 185, now - 2000, notebookPage = "Pg 7"),
+                CustomerEntity("cust-4", "Sukhdev Tractor", "Village road workshop", 720, now - 3000, notebookPage = "Pg 31"),
             ),
         )
 

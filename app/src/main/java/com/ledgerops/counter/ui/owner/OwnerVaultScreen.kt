@@ -1,15 +1,18 @@
 package com.ledgerops.counter.ui.owner
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,11 +51,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.ledgerops.counter.core.database.CreditorTxnEntity
 import com.ledgerops.counter.core.database.ItemWithVariants
 import com.ledgerops.counter.core.database.PaymentMethod
 import com.ledgerops.counter.core.database.PricingType
 import com.ledgerops.counter.core.database.ShelfEntity
 import com.ledgerops.counter.core.database.StockReturnEntity
+import com.ledgerops.counter.core.database.TabEntryEntity
 import com.ledgerops.counter.core.designsystem.AppBadge
 import com.ledgerops.counter.core.designsystem.AppIcon
 import com.ledgerops.counter.core.designsystem.AppIconCircleButton
@@ -80,6 +85,7 @@ import com.ledgerops.counter.ui.counter.ProductFullBleedArt
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.io.File
 import java.text.DateFormat
+import java.util.Calendar
 import java.util.Date
 
 private enum class CreditorsGroup { SUPPLIERS, CUSTOMERS }
@@ -97,7 +103,7 @@ fun OwnerVaultScreen(
     onOpenReturnDetail: (StockReturnEntity) -> Unit,
     onOpenAddCreditor: () -> Unit,
     onOpenAddCustomer: () -> Unit,
-    onOpenLedgerAdjust: (isSupplier: Boolean, id: String, name: String, currentBalance: Int) -> Unit,
+    onOpenLedgerAdjust: (isSupplier: Boolean, id: String, name: String, note: String, notebookPage: String, currentBalance: Int) -> Unit,
     onOpenAddEditItem: (ItemWithVariants?) -> Unit,
     onOpenManageShelves: () -> Unit,
     onScrollBackwardChange: (Boolean) -> Unit = {},
@@ -407,91 +413,128 @@ private fun CreditorsSection(
     state: StoreUiState,
     onOpenAddCreditor: () -> Unit,
     onOpenAddCustomer: () -> Unit,
-    onOpenLedgerAdjust: (isSupplier: Boolean, id: String, name: String, currentBalance: Int) -> Unit,
+    onOpenLedgerAdjust: (isSupplier: Boolean, id: String, name: String, note: String, notebookPage: String, currentBalance: Int) -> Unit,
 ) {
     val colors = AppTheme.colors
     val strings = AppTheme.strings
     var group by remember { mutableStateOf(CreditorsGroup.SUPPLIERS) }
+    var search by remember { mutableStateOf("") }
 
     val totalPayable = remember(state.creditors) { state.creditors.sumOf { it.balance } }
     val totalReceivable = remember(state.customers) { state.customers.sumOf { it.balance } }
 
-    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         GlidingSegmentedTabs(
             items = listOf(
                 CreditorsGroup.SUPPLIERS to "${strings.suppliersWeOwe} (₹$totalPayable)",
                 CreditorsGroup.CUSTOMERS to "${strings.customerTabs} (₹$totalReceivable)",
             ),
             selected = group,
-            onSelect = { group = it },
+            onSelect = {
+                group = it
+                search = ""
+            },
         )
+
+        if (state.creditors.size > 3 || state.customers.size > 3) {
+            AppTextField(
+                value = search,
+                onValueChange = { search = it },
+                placeholder = strings.searchLedgerHint,
+                leadingIcon = AppIcons.Search,
+            )
+        }
+
+        val q = search.trim().lowercase()
 
         DirectionalTabContent(targetState = group) { activeGroup ->
             when (activeGroup) {
-                CreditorsGroup.SUPPLIERS -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AppText(text = strings.suppliersWeOwe, style = AppTheme.typography.title.copy(fontSize = 19.sp))
-                        AppTonalPill(text = strings.addSupplier, onClick = onOpenAddCreditor)
+                CreditorsGroup.SUPPLIERS -> {
+                    val list = remember(state.creditors, q) {
+                        if (q.isBlank()) state.creditors
+                        else state.creditors.filter {
+                            it.name.lowercase().contains(q) ||
+                                it.notebookPage.lowercase().contains(q) ||
+                                it.note.lowercase().contains(q)
+                        }
                     }
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppText(text = strings.suppliersWeOwe, style = AppTheme.typography.title.copy(fontSize = 19.sp))
+                            AppTonalPill(text = strings.addSupplier, onClick = onOpenAddCreditor)
+                        }
 
-                    if (state.creditors.isEmpty()) {
-                        EmptyLedgerBox("No suppliers added yet.")
-                    } else {
-                        AppSettingsGroup {
-                            state.creditors.forEachIndexed { idx, creditor ->
-                                LedgerPartyRow(
-                                    title = creditor.name,
-                                    subtitle = creditor.note,
-                                    balance = creditor.balance,
-                                    balanceColor = if (creditor.balance > 0) colors.danger else colors.price,
-                                    settledText = strings.settled,
-                                    onClick = {
-                                        onOpenLedgerAdjust(true, creditor.id, creditor.name, creditor.balance)
-                                    },
-                                )
-                                if (idx < state.creditors.lastIndex) {
-                                    AppSettingsDivider()
+                        if (list.isEmpty()) {
+                            EmptyLedgerBox(if (state.creditors.isEmpty()) "No suppliers added yet." else strings.emptySearch)
+                        } else {
+                            AppSettingsGroup {
+                                list.forEachIndexed { idx, creditor ->
+                                    LedgerPartyRow(
+                                        title = creditor.name,
+                                        notebookPage = creditor.notebookPage,
+                                        subtitle = creditor.note,
+                                        balance = creditor.balance,
+                                        balanceColor = if (creditor.balance > 0) colors.danger else colors.price,
+                                        settledText = strings.settled,
+                                        onClick = {
+                                            onOpenLedgerAdjust(true, creditor.id, creditor.name, creditor.note, creditor.notebookPage, creditor.balance)
+                                        },
+                                    )
+                                    if (idx < list.lastIndex) {
+                                        AppSettingsDivider()
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                CreditorsGroup.CUSTOMERS -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AppText(text = strings.customerTabs, style = AppTheme.typography.title.copy(fontSize = 19.sp))
-                        AppTonalPill(text = strings.addCustomer, onClick = onOpenAddCustomer)
+                CreditorsGroup.CUSTOMERS -> {
+                    val list = remember(state.customers, q) {
+                        if (q.isBlank()) state.customers
+                        else state.customers.filter {
+                            it.name.lowercase().contains(q) ||
+                                it.notebookPage.lowercase().contains(q) ||
+                                it.note.lowercase().contains(q)
+                        }
                     }
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppText(text = strings.customerTabs, style = AppTheme.typography.title.copy(fontSize = 19.sp))
+                            AppTonalPill(text = strings.addCustomer, onClick = onOpenAddCustomer)
+                        }
 
-                    if (state.customers.isEmpty()) {
-                        EmptyLedgerBox("No customer khata accounts yet.")
-                    } else {
-                        AppSettingsGroup {
-                            state.customers.forEachIndexed { idx, customer ->
-                                LedgerPartyRow(
-                                    title = customer.name,
-                                    subtitle = customer.note,
-                                    balance = customer.balance,
-                                    balanceColor = if (customer.balance > 0) colors.secondary else colors.price,
-                                    settledText = strings.settled,
-                                    onClick = {
-                                        onOpenLedgerAdjust(false, customer.id, customer.name, customer.balance)
-                                    },
-                                )
-                                if (idx < state.customers.lastIndex) {
-                                    AppSettingsDivider()
+                        if (list.isEmpty()) {
+                            EmptyLedgerBox(if (state.customers.isEmpty()) "No customer khata accounts yet." else strings.emptySearch)
+                        } else {
+                            AppSettingsGroup {
+                                list.forEachIndexed { idx, customer ->
+                                    LedgerPartyRow(
+                                        title = customer.name,
+                                        notebookPage = customer.notebookPage,
+                                        subtitle = customer.note,
+                                        balance = customer.balance,
+                                        balanceColor = if (customer.balance > 0) colors.secondary else colors.price,
+                                        settledText = strings.settled,
+                                        onClick = {
+                                            onOpenLedgerAdjust(false, customer.id, customer.name, customer.note, customer.notebookPage, customer.balance)
+                                        },
+                                    )
+                                    if (idx < list.lastIndex) {
+                                        AppSettingsDivider()
+                                    }
                                 }
                             }
                         }
@@ -511,11 +554,26 @@ private fun ShopDailySection(
     val colors = AppTheme.colors
     val strings = AppTheme.strings
 
+    val dayStart = remember {
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
     val cashToday = remember(state.todaySales) {
         state.todaySales.filter { it.paymentMethod == PaymentMethod.CASH }.sumOf { it.totalAmount }
     }
     val upiToday = remember(state.todaySales) {
         state.todaySales.filter { it.paymentMethod == PaymentMethod.UPI }.sumOf { it.totalAmount }
+    }
+    val khataGivenToday = remember(state.todaySales) {
+        state.todaySales.filter { it.paymentMethod == PaymentMethod.TAB }.sumOf { it.totalAmount }
+    }
+    val khataCollectedToday = remember(state.tabEntries, dayStart) {
+        state.tabEntries.filter { it.createdAt >= dayStart && it.amountDelta < 0 }.sumOf { -it.amountDelta }
     }
     val profitToday = remember(state.todaySales) {
         state.todaySales.sumOf { (it.totalAmount - it.estimatedCost).coerceAtLeast(0) }
@@ -525,7 +583,7 @@ private fun ShopDailySection(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        // Group 1: Clean Today's Totals
+        // Group 1: Today's Collection + Khata Day Summary
         AppSettingsGroup(title = strings.todayTotals.uppercase()) {
             Column(
                 modifier = Modifier
@@ -533,17 +591,41 @@ private fun ShopDailySection(
                     .padding(horizontal = 18.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                RollingCounterText(
-                    count = totalToday,
-                    formatter = { "₹$it" },
-                    style = AppTheme.typography.kpiHero,
-                    color = colors.price,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    RollingCounterText(
+                        count = totalToday,
+                        formatter = { "₹$it" },
+                        style = AppTheme.typography.kpiHero,
+                        color = colors.price,
+                    )
+                    AppText(
+                        text = "${state.todaySales.size} ${strings.billsCountToday}",
+                        style = AppTheme.typography.label.copy(fontWeight = FontWeight.Medium),
+                        color = colors.inkMuted,
+                    )
+                }
                 AppSettingsDivider(horizontalInset = 0.dp)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     KpiFlatStat(label = strings.cashInBox, value = "₹$cashToday")
                     KpiFlatStat(label = strings.upiReceived, value = "₹$upiToday")
                     KpiFlatStat(label = strings.estProfit, value = "₹$profitToday", valueColor = colors.price)
+                }
+                AppSettingsDivider(horizontalInset = 0.dp)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    KpiFlatStat(
+                        label = strings.khataGivenToday,
+                        value = "₹$khataGivenToday",
+                        valueColor = if (khataGivenToday > 0) colors.secondary else colors.inkMuted,
+                    )
+                    KpiFlatStat(
+                        label = strings.khataCollectedToday,
+                        value = "₹$khataCollectedToday",
+                        valueColor = if (khataCollectedToday > 0) colors.price else colors.inkMuted,
+                    )
                 }
             }
         }
@@ -552,7 +634,7 @@ private fun ShopDailySection(
         AppSettingsGroup {
             AppSettingsNavRow(
                 title = strings.shelfOrder,
-                subtitle = "Arrange counter tabs or add sections",
+                subtitle = "Arrange, rename or remove sections",
                 value = "${state.shelves.size}",
                 onClick = onOpenManageShelves,
             )
@@ -647,6 +729,7 @@ private fun KpiFlatStat(label: String, value: String, valueColor: Color = AppThe
 @Composable
 private fun LedgerPartyRow(
     title: String,
+    notebookPage: String,
     subtitle: String,
     balance: Int,
     balanceColor: Color,
@@ -666,8 +749,21 @@ private fun LedgerPartyRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                AppText(text = title, style = AppTheme.typography.bodyBold, maxLines = 1)
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppText(text = title, style = AppTheme.typography.bodyBold, maxLines = 1)
+                    if (notebookPage.isNotBlank()) {
+                        AppBadge(
+                            text = notebookPage,
+                            color = if (colors.isDark) Color.Black else colors.surfaceSubtle,
+                            textColor = colors.inkMuted,
+                            glassBorder = true,
+                        )
+                    }
+                }
                 if (subtitle.isNotBlank()) {
                     AppText(text = subtitle, style = AppTheme.typography.label, color = colors.inkMuted, maxLines = 1)
                 }
@@ -706,12 +802,14 @@ private fun EmptyLedgerBox(message: String) {
 fun ReturnDetailSheet(
     sheet: ActiveSheet.ReturnDetail?,
     onToggleCredited: (StockReturnEntity) -> Unit,
+    onDeleteReturn: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     AppSheetOverlay(visible = sheet != null, onDismiss = onDismiss) {
         val ret = sheet?.entry ?: return@AppSheetOverlay
         val colors = AppTheme.colors
         val strings = AppTheme.strings
+        var confirmDelete by remember(ret.id) { mutableStateOf(false) }
         val timeText = remember(ret.createdAt) {
             DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(ret.createdAt))
         }
@@ -787,12 +885,38 @@ fun ReturnDetailSheet(
             }
 
             AppPrimaryButton(
-                text = if (ret.credited) "Mark as Pending Pickup" else strings.markCredited,
+                text = if (ret.credited) strings.markPendingPickup else strings.markCredited,
                 icon = AppIcons.Check,
                 onClick = { onToggleCredited(ret) },
                 height = 54.dp,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            if (!confirmDelete) {
+                AppPressScaleBox(
+                    onClick = { confirmDelete = true },
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(vertical = 4.dp),
+                ) {
+                    AppText(
+                        text = strings.deleteReturnLabel,
+                        style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.danger,
+                    )
+                }
+            } else {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AppTonalPill(text = strings.cancel, onClick = { confirmDelete = false }, modifier = Modifier.weight(1f))
+                    AppTonalPill(
+                        text = strings.deleteReturnLabel,
+                        onClick = { onDeleteReturn(ret.id) },
+                        containerColor = colors.danger,
+                        contentColor = Color.White,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
     }
 }
@@ -803,12 +927,17 @@ fun ManageShelvesSheet(
     shelves: List<ShelfEntity>,
     language: AppLanguage,
     onAddShelf: (String) -> Unit,
+    onRenameShelf: (id: String, newName: String) -> Unit,
+    onDeleteShelf: (id: String) -> Unit,
     onMoveShelf: (index: Int, delta: Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     AppSheetOverlay(visible = visible, onDismiss = onDismiss) {
+        val colors = AppTheme.colors
         val strings = AppTheme.strings
         var shelfNameText by remember(visible) { mutableStateOf("") }
+        var editingId by remember(visible) { mutableStateOf<String?>(null) }
+        var editingName by remember(visible) { mutableStateOf("") }
 
         AppSheetHeader(
             title = strings.shelfOrder,
@@ -819,28 +948,81 @@ fun ManageShelvesSheet(
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             AppSettingsGroup {
                 shelves.forEachIndexed { idx, shelf ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 13.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AppText(
-                            text = if (language == AppLanguage.PA) shelf.namePa else shelf.nameEn,
-                            style = AppTheme.typography.bodyBold,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AppIconCircleButton(
-                                icon = AppIcons.ChevronUp,
-                                contentDescription = "Move Up",
-                                onClick = { onMoveShelf(idx, -1) },
-                            )
-                            AppIconCircleButton(
-                                icon = AppIcons.ChevronDown,
-                                contentDescription = "Move Down",
-                                onClick = { onMoveShelf(idx, 1) },
-                            )
+                    val curLabel = if (language == AppLanguage.PA) shelf.namePa else shelf.nameEn
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 13.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppPressScaleBox(
+                                onClick = {
+                                    if (editingId == shelf.id) {
+                                        editingId = null
+                                    } else {
+                                        editingId = shelf.id
+                                        editingName = shelf.nameEn
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                AppText(text = curLabel, style = AppTheme.typography.bodyBold)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AppIconCircleButton(
+                                    icon = AppIcons.ChevronUp,
+                                    contentDescription = "Move Up",
+                                    onClick = { onMoveShelf(idx, -1) },
+                                )
+                                AppIconCircleButton(
+                                    icon = AppIcons.ChevronDown,
+                                    contentDescription = "Move Down",
+                                    onClick = { onMoveShelf(idx, 1) },
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(visible = editingId == shelf.id) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    AppTextField(
+                                        value = editingName,
+                                        onValueChange = { editingName = it },
+                                        placeholder = strings.shelfNameHint,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    AppTonalPill(
+                                        text = strings.save,
+                                        enabled = editingName.isNotBlank(),
+                                        onClick = {
+                                            onRenameShelf(shelf.id, editingName)
+                                            editingId = null
+                                        },
+                                    )
+                                }
+                                if (shelves.size > 1) {
+                                    AppTonalPill(
+                                        text = "Remove Shelf",
+                                        onClick = {
+                                            onDeleteShelf(shelf.id)
+                                            editingId = null
+                                        },
+                                        containerColor = colors.dangerSoft,
+                                        contentColor = colors.danger,
+                                    )
+                                }
+                            }
                         }
                     }
                     if (idx < shelves.lastIndex) {
@@ -989,18 +1171,20 @@ fun AddLedgerPartySheet(
     visible: Boolean,
     title: String,
     nameHint: String,
-    onSave: (name: String, note: String, balance: Int) -> Unit,
+    onSave: (name: String, note: String, notebookPage: String, balance: Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     AppSheetOverlay(visible = visible, onDismiss = onDismiss) {
         val strings = AppTheme.strings
         var name by remember(visible) { mutableStateOf("") }
+        var notebookPage by remember(visible) { mutableStateOf("") }
         var note by remember(visible) { mutableStateOf("") }
         var balText by remember(visible) { mutableStateOf("") }
 
         AppSheetHeader(title = title, closeLabel = strings.close, onClose = onDismiss)
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             AppTextField(value = name, onValueChange = { name = it }, placeholder = nameHint)
+            AppTextField(value = notebookPage, onValueChange = { notebookPage = it }, placeholder = strings.notebookPageHint)
             AppTextField(value = note, onValueChange = { note = it }, placeholder = "Note / Phone / Street")
             AppTextField(
                 value = balText,
@@ -1011,7 +1195,7 @@ fun AddLedgerPartySheet(
             AppPrimaryButton(
                 text = strings.save,
                 enabled = name.isNotBlank(),
-                onClick = { onSave(name, note, balText.toIntOrNull() ?: 0) },
+                onClick = { onSave(name, note, notebookPage, balText.toIntOrNull() ?: 0) },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -1021,53 +1205,197 @@ fun AddLedgerPartySheet(
 @Composable
 fun LedgerAdjustSheet(
     sheet: ActiveSheet.LedgerAdjust?,
+    creditorTxns: List<CreditorTxnEntity>,
+    tabEntries: List<TabEntryEntity>,
     onConfirm: (isSupplier: Boolean, id: String, amount: Int) -> Unit,
+    onUpdateDetails: (isSupplier: Boolean, id: String, name: String, note: String, notebookPage: String) -> Unit,
+    onDeleteParty: (isSupplier: Boolean, id: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     AppSheetOverlay(visible = sheet != null, onDismiss = onDismiss) {
         if (sheet == null) return@AppSheetOverlay
+        val colors = AppTheme.colors
         val strings = AppTheme.strings
         var amountText by remember(sheet.id) { mutableStateOf(sheet.currentBalance.toString()) }
+        var editOpen by remember(sheet.id) { mutableStateOf(false) }
+        var editName by remember(sheet.id) { mutableStateOf(sheet.name) }
+        var editPage by remember(sheet.id) { mutableStateOf(sheet.notebookPage) }
+        var editNote by remember(sheet.id) { mutableStateOf(sheet.note) }
+        var confirmDelete by remember(sheet.id) { mutableStateOf(false) }
+
+        val historyItems = remember(sheet.id, sheet.isSupplier, creditorTxns, tabEntries) {
+            if (sheet.isSupplier) {
+                creditorTxns.filter { it.creditorId == sheet.id }.map {
+                    Triple(it.note.ifBlank { "Payment" }, it.createdAt, it.amountDelta)
+                }
+            } else {
+                tabEntries.filter { it.customerId == sheet.id }.map {
+                    Triple(it.note.ifBlank { if (it.amountDelta < 0) "Payment received" else "Khata" }, it.createdAt, it.amountDelta)
+                }
+            }
+        }
+
+        val pagePrefix = if (sheet.notebookPage.isNotBlank()) "${sheet.notebookPage} · " else ""
+        val subtitleText = pagePrefix + if (sheet.isSupplier) "Due ₹${sheet.currentBalance}" else "Khata Due ₹${sheet.currentBalance}"
 
         AppSheetHeader(
             title = sheet.name,
-            subtitle = if (sheet.isSupplier) "Pay Supplier Balance (Due ₹${sheet.currentBalance})" else "Collect Customer Khata (Due ₹${sheet.currentBalance})",
+            subtitle = subtitleText,
             closeLabel = strings.close,
             onClose = onDismiss,
         )
 
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                listOf(100, 500, sheet.currentBalance).distinct().filter { it > 0 }.forEach { preset ->
-                    AppPressScaleBox(
-                        onClick = { amountText = preset.toString() },
+        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            // Pay / Collect Section
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (sheet.currentBalance > 0) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf(100, 500, sheet.currentBalance).distinct().filter { it > 0 }.forEach { preset ->
+                            AppPressScaleBox(
+                                onClick = { amountText = preset.toString() },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(46.dp)
+                                    .appGlassSurface(shape = CircleShape),
+                            ) {
+                                AppText(
+                                    text = if (preset == sheet.currentBalance) "Full ₹$preset" else "₹$preset",
+                                    style = AppTheme.typography.priceTabular,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                AppTextField(
+                    value = amountText,
+                    onValueChange = { amountText = it.filter { c -> c.isDigit() } },
+                    placeholder = "Enter amount (₹)",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+
+                val parsed = amountText.toIntOrNull()?.coerceAtLeast(1) ?: 0
+                AppPrimaryButton(
+                    text = if (sheet.isSupplier) "${strings.payAmount} ₹$parsed" else "${strings.collectAmount} ₹$parsed",
+                    enabled = parsed > 0,
+                    onClick = { onConfirm(sheet.isSupplier, sheet.id, parsed) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            // Transaction History
+            AppSettingsGroup(title = strings.txnHistoryTitle.uppercase()) {
+                if (historyItems.isEmpty()) {
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                            .appGlassSurface(shape = CircleShape),
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 18.dp),
                     ) {
-                        AppText(
-                            text = if (preset == sheet.currentBalance) "Full ₹$preset" else "₹$preset",
-                            style = AppTheme.typography.priceTabular,
-                        )
+                        AppText(text = strings.noHistoryYet, style = AppTheme.typography.label, color = colors.inkMuted)
+                    }
+                } else {
+                    historyItems.take(8).forEachIndexed { idx, (label, ts, delta) ->
+                        val dateText = remember(ts) {
+                            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(ts))
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                AppText(text = label, style = AppTheme.typography.bodyBold, maxLines = 1)
+                                AppText(text = dateText, style = AppTheme.typography.label, color = colors.inkMuted)
+                            }
+                            AppText(
+                                text = if (delta < 0) "-₹${-delta}" else "+₹$delta",
+                                style = AppTheme.typography.priceTabular,
+                                color = if (delta < 0) colors.price else colors.secondary,
+                            )
+                        }
+                        if (idx < historyItems.take(8).lastIndex) {
+                            AppSettingsDivider()
+                        }
                     }
                 }
             }
 
-            AppTextField(
-                value = amountText,
-                onValueChange = { amountText = it.filter { c -> c.isDigit() } },
-                placeholder = "Enter amount (₹)",
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
+            // Edit Name / Notebook Page # / Delete
+            AppSettingsGroup {
+                AppPressScaleBox(
+                    onClick = { editOpen = !editOpen },
+                    scaleOnPress = 0.99f,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppText(text = strings.editDetailsLabel, style = AppTheme.typography.bodyBold)
+                        AppIcon(
+                            imageVector = if (editOpen) AppIcons.ChevronUp else AppIcons.ChevronDown,
+                            tint = colors.inkMuted,
+                            size = 16.dp,
+                        )
+                    }
+                }
 
-            val parsed = amountText.toIntOrNull()?.coerceAtLeast(1) ?: 0
-            AppPrimaryButton(
-                text = if (sheet.isSupplier) "${strings.payAmount} ₹$parsed" else "${strings.collectAmount} ₹$parsed",
-                enabled = parsed > 0,
-                onClick = { onConfirm(sheet.isSupplier, sheet.id, parsed) },
-                modifier = Modifier.fillMaxWidth(),
-            )
+                AnimatedVisibility(
+                    visible = editOpen,
+                    enter = expandVertically(spring(0.86f, 380f)) + fadeIn(tween(180)),
+                    exit = shrinkVertically(tween(160)) + fadeOut(tween(110)),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        AppSettingsDivider(horizontalInset = 0.dp)
+                        AppTextField(value = editName, onValueChange = { editName = it }, placeholder = "Name")
+                        AppTextField(value = editPage, onValueChange = { editPage = it }, placeholder = strings.notebookPageHint)
+                        AppTextField(value = editNote, onValueChange = { editNote = it }, placeholder = "Note / Phone")
+                        AppPrimaryButton(
+                            text = strings.save,
+                            enabled = editName.isNotBlank(),
+                            onClick = { onUpdateDetails(sheet.isSupplier, sheet.id, editName, editNote, editPage) },
+                            height = 46.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        if (!confirmDelete) {
+                            AppPressScaleBox(
+                                onClick = { confirmDelete = true },
+                                modifier = Modifier
+                                    .align(Alignment.CenterHorizontally)
+                                    .padding(top = 4.dp),
+                            ) {
+                                AppText(
+                                    text = "Remove Account",
+                                    style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.danger,
+                                )
+                            }
+                        } else {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AppTonalPill(text = strings.cancel, onClick = { confirmDelete = false }, modifier = Modifier.weight(1f))
+                                AppTonalPill(
+                                    text = "Remove",
+                                    onClick = { onDeleteParty(sheet.isSupplier, sheet.id) },
+                                    containerColor = colors.danger,
+                                    contentColor = Color.White,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

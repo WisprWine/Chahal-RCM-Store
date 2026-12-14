@@ -122,6 +122,7 @@ fun CounterScreen(
     onTapItem: (ItemWithVariants, anchorKey: String) -> Unit,
     onDecrementItem: (ItemWithVariants, anchorKey: String) -> Unit,
     onOpenUnlisted: () -> Unit,
+    onQuickAddToBuy: (String) -> Unit,
     onScrollBackwardChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -324,12 +325,21 @@ fun CounterScreen(
                         color = colors.inkMuted,
                     )
                     Spacer(Modifier.height(4.dp))
-                    AppTonalPill(
-                        text = strings.quickUnlisted,
-                        onClick = onOpenUnlisted,
-                        containerColor = colors.primary,
-                        contentColor = colors.primaryInk,
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AppTonalPill(
+                            text = strings.quickUnlisted,
+                            onClick = onOpenUnlisted,
+                            containerColor = colors.primary,
+                            contentColor = colors.primaryInk,
+                        )
+                        if (searchQuery.trim().isNotEmpty()) {
+                            AppTonalPill(
+                                text = strings.quickAddToBuyLabel,
+                                icon = AppIcons.Plus,
+                                onClick = { onQuickAddToBuy(searchQuery) },
+                            )
+                        }
+                    }
                 }
             }
         } else {

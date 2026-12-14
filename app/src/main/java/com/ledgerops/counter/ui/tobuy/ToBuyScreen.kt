@@ -18,7 +18,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -217,12 +220,14 @@ fun ToBuyScreen(
 fun ToBuyDetailSheet(
     sheet: ActiveSheet.ToBuyDetail?,
     onToggleBought: (ToBuyEntity) -> Unit,
+    onDeleteNote: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     AppSheetOverlay(visible = sheet != null, onDismiss = onDismiss) {
         val entry = sheet?.entry ?: return@AppSheetOverlay
         val colors = AppTheme.colors
         val strings = AppTheme.strings
+        var confirmDelete by remember(entry.id) { mutableStateOf(false) }
         val timeText = remember(entry.createdAt) {
             DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.createdAt))
         }
@@ -230,7 +235,7 @@ fun ToBuyDetailSheet(
 
         AppSheetHeader(
             title = entry.label.ifBlank { entry.tag },
-            subtitle = timeText,
+            subtitle = "$timeText · ${entry.createdBy}",
             closeLabel = strings.close,
             onClose = onDismiss,
         )
@@ -271,12 +276,45 @@ fun ToBuyDetailSheet(
             }
 
             AppPrimaryButton(
-                text = if (entry.bought) "Move Back to Pending" else strings.markBought,
+                text = if (entry.bought) strings.moveBackPending else strings.markBought,
                 icon = AppIcons.Check,
                 onClick = { onToggleBought(entry) },
                 height = 54.dp,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            if (!confirmDelete) {
+                AppPressScaleBox(
+                    onClick = { confirmDelete = true },
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(vertical = 4.dp),
+                ) {
+                    AppText(
+                        text = strings.deleteNoteLabel,
+                        style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.danger,
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AppTonalPill(
+                        text = strings.cancel,
+                        onClick = { confirmDelete = false },
+                        modifier = Modifier.weight(1f),
+                    )
+                    AppTonalPill(
+                        text = strings.deleteNoteLabel,
+                        onClick = { onDeleteNote(entry.id) },
+                        containerColor = colors.danger,
+                        contentColor = Color.White,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
     }
 }

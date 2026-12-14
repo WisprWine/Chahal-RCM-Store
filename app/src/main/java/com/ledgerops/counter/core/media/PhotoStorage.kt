@@ -33,6 +33,26 @@ class PhotoStorage(private val context: Context) {
         outFile.absolutePath
     }
 
+    fun localFileForRemoteObject(remoteRef: String): File {
+        val cleanName = remoteRef.substringAfterLast('/').ifBlank { "remote_${remoteRef.hashCode()}.webp" }
+        return File(photosDir, cleanName)
+    }
+
+    fun resolveSeedNameIfSeed(localPath: String): String? {
+        val name = File(localPath).name
+        return when (name) {
+            "seed_oil.webp" -> "seed/cooking-oil.webp"
+            "seed_tea.webp" -> "seed/assam-tea.webp"
+            "seed_atta.webp" -> "seed/chakki-atta.webp"
+            "seed_dal.webp" -> "seed/toor-dal.webp"
+            "seed_biscuit.webp" -> "seed/jeera-biscuits.webp"
+            "seed_bhujia.webp" -> "seed/aloo-bhujia.webp"
+            "seed_detergent.webp" -> "seed/detergent-pack.webp"
+            "seed_soap.webp" -> "seed/neem-soap.webp"
+            else -> null
+        }
+    }
+
     suspend fun saveSquareWebpFromUri(uri: Uri): String = withContext(Dispatchers.IO) {
         val source = ImageDecoder.createSource(context.contentResolver, uri)
         decodeCropAndCompress(source)

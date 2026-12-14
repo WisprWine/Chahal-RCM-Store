@@ -440,7 +440,9 @@ fun CheckoutSheet(
                     itemCount = totalItemCount,
                     paymentMethod = sheet.paymentMethod,
                     cashReceived = sheet.cashReceived,
-                    customerName = customers.firstOrNull { it.id == sheet.selectedCustomerId }?.name,
+                    customerName = customers.firstOrNull { it.id == sheet.selectedCustomerId }?.let {
+                        if (it.notebookPage.isNotBlank()) "${it.name} (${it.notebookPage})" else it.name
+                    },
                     onDoneReset = onDoneReset,
                 )
             } else {
@@ -757,141 +759,174 @@ fun CheckoutSheet(
                             }
 
                             PaymentMethod.TAB -> {
-                                AppSettingsGroup {
-                                    if (customers.isEmpty()) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 20.dp, vertical = 22.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            AppText(
-                                                text = "No khata customers added yet.",
-                                                style = AppTheme.typography.body,
-                                                color = colors.inkMuted,
-                                            )
-                                        }
-                                    } else {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(max = 220.dp)
-                                                .verticalScroll(rememberScrollState()),
-                                        ) {
-                                            customers.forEachIndexed { idx, customer ->
-                                                val chosen = sheet.selectedCustomerId == customer.id
-                                                val checkScale by animateFloatAsState(
-                                                    targetValue = if (chosen) 1f else 0.55f,
-                                                    animationSpec = spring(dampingRatio = 0.70f, stiffness = 480f),
-                                                    label = "khataCheckScale",
+                                var khataQuery by remember(customers.size) { mutableStateOf("") }
+                                val filteredCustomers = remember(customers, khataQuery) {
+                                    val kq = khataQuery.trim().lowercase()
+                                    if (kq.isBlank()) customers
+                                    else customers.filter {
+                                        it.name.lowercase().contains(kq) ||
+                                            it.notebookPage.lowercase().contains(kq) ||
+                                            it.note.lowercase().contains(kq)
+                                    }
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    if (customers.size > 3) {
+                                        AppTextField(
+                                            value = khataQuery,
+                                            onValueChange = { khataQuery = it },
+                                            placeholder = strings.searchLedgerHint,
+                                            leadingIcon = AppIcons.Search,
+                                        )
+                                    }
+                                    AppSettingsGroup {
+                                        if (filteredCustomers.isEmpty()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                AppText(
+                                                    text = if (customers.isEmpty()) "No khata customers added yet." else strings.emptySearch,
+                                                    style = AppTheme.typography.body,
+                                                    color = colors.inkMuted,
                                                 )
-                                                AppPressScaleBox(
-                                                    onClick = { onUpdateSheet { it.copy(selectedCustomerId = customer.id) } },
-                                                    scaleOnPress = 0.985f,
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(horizontal = 18.dp, vertical = 15.dp),
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
+                                            }
+                                        } else {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(max = 220.dp)
+                                                    .verticalScroll(rememberScrollState()),
+                                            ) {
+                                                filteredCustomers.forEachIndexed { idx, customer ->
+                                                    val chosen = sheet.selectedCustomerId == customer.id
+                                                    val checkScale by animateFloatAsState(
+                                                        targetValue = if (chosen) 1f else 0.55f,
+                                                        animationSpec = spring(dampingRatio = 0.70f, stiffness = 480f),
+                                                        label = "khataCheckScale",
+                                                    )
+                                                    AppPressScaleBox(
+                                                        onClick = { onUpdateSheet { it.copy(selectedCustomerId = customer.id) } },
+                                                        scaleOnPress = 0.985f,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 18.dp, vertical = 14.dp),
                                                     ) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(22.dp)
-                                                                .clip(CircleShape)
-                                                                .background(if (chosen) colors.primary else Color.Transparent)
-                                                                .border(
-                                                                    width = if (chosen) 0.dp else 1.2.dp,
-                                                                    color = if (chosen) Color.Transparent else colors.cardBorder,
-                                                                    shape = CircleShape,
-                                                                ),
-                                                            contentAlignment = Alignment.Center,
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
                                                         ) {
-                                                            if (chosen) {
-                                                                AppIcon(
-                                                                    imageVector = AppIcons.Check,
-                                                                    tint = colors.primaryInk,
-                                                                    size = 12.dp,
-                                                                    modifier = Modifier.graphicsLayer {
-                                                                        scaleX = checkScale
-                                                                        scaleY = checkScale
-                                                                    },
-                                                                )
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(22.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(if (chosen) colors.primary else Color.Transparent)
+                                                                    .border(
+                                                                        width = if (chosen) 0.dp else 1.2.dp,
+                                                                        color = if (chosen) Color.Transparent else colors.cardBorder,
+                                                                        shape = CircleShape,
+                                                                    ),
+                                                                contentAlignment = Alignment.Center,
+                                                            ) {
+                                                                if (chosen) {
+                                                                    AppIcon(
+                                                                        imageVector = AppIcons.Check,
+                                                                        tint = colors.primaryInk,
+                                                                        size = 12.dp,
+                                                                        modifier = Modifier.graphicsLayer {
+                                                                            scaleX = checkScale
+                                                                            scaleY = checkScale
+                                                                        },
+                                                                    )
+                                                                }
                                                             }
-                                                        }
 
-                                                        Column(
-                                                            modifier = Modifier.weight(1f),
-                                                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                                                        ) {
-                                                            AppText(
-                                                                text = customer.name,
-                                                                style = AppTheme.typography.bodyBold,
-                                                                color = colors.ink,
-                                                                maxLines = 1,
-                                                            )
-                                                            if (customer.note.isNotBlank()) {
-                                                                AppText(
-                                                                    text = customer.note,
-                                                                    style = AppTheme.typography.label,
-                                                                    color = colors.inkMuted,
-                                                                    maxLines = 1,
-                                                                )
+                                                            Column(
+                                                                modifier = Modifier.weight(1f),
+                                                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                                            ) {
+                                                                Row(
+                                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                                ) {
+                                                                    AppText(
+                                                                        text = customer.name,
+                                                                        style = AppTheme.typography.bodyBold,
+                                                                        color = colors.ink,
+                                                                        maxLines = 1,
+                                                                    )
+                                                                    if (customer.notebookPage.isNotBlank()) {
+                                                                        AppBadge(
+                                                                            text = customer.notebookPage,
+                                                                            color = if (colors.isDark) Color.Black else colors.surfaceSubtle,
+                                                                            textColor = colors.inkMuted,
+                                                                            glassBorder = true,
+                                                                        )
+                                                                    }
+                                                                }
+                                                                if (customer.note.isNotBlank()) {
+                                                                    AppText(
+                                                                        text = customer.note,
+                                                                        style = AppTheme.typography.label,
+                                                                        color = colors.inkMuted,
+                                                                        maxLines = 1,
+                                                                    )
+                                                                }
                                                             }
-                                                        }
 
-                                                        Column(
-                                                            horizontalAlignment = Alignment.End,
-                                                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                                                        ) {
-                                                            AppText(
-                                                                text = if (customer.balance > 0) "₹${customer.balance}" else strings.settled,
-                                                                style = AppTheme.typography.priceTabular,
-                                                                color = if (customer.balance > 0) colors.secondary else colors.price,
-                                                            )
-                                                            AnimatedVisibility(
-                                                                visible = chosen && basketTotal > 0,
-                                                                enter = fadeIn(tween(160)) + expandVertically(tween(160)),
-                                                                exit = fadeOut(tween(110)) + shrinkVertically(tween(110)),
+                                                            Column(
+                                                                horizontalAlignment = Alignment.End,
+                                                                verticalArrangement = Arrangement.spacedBy(2.dp),
                                                             ) {
                                                                 AppText(
-                                                                    text = "→ ₹${customer.balance + basketTotal}",
-                                                                    style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                                                                    color = colors.inkMuted,
+                                                                    text = if (customer.balance > 0) "₹${customer.balance}" else strings.settled,
+                                                                    style = AppTheme.typography.priceTabular,
+                                                                    color = if (customer.balance > 0) colors.secondary else colors.price,
                                                                 )
+                                                                AnimatedVisibility(
+                                                                    visible = chosen && basketTotal > 0,
+                                                                    enter = fadeIn(tween(160)) + expandVertically(tween(160)),
+                                                                    exit = fadeOut(tween(110)) + shrinkVertically(tween(110)),
+                                                                ) {
+                                                                    AppText(
+                                                                        text = "→ ₹${customer.balance + basketTotal}",
+                                                                        style = AppTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                                                                        color = colors.inkMuted,
+                                                                    )
+                                                                }
                                                             }
                                                         }
                                                     }
-                                                }
-                                                if (idx < customers.lastIndex) {
-                                                    AppSettingsDivider()
+                                                    if (idx < filteredCustomers.lastIndex) {
+                                                        AppSettingsDivider()
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
 
-                                    AppSettingsDivider(horizontalInset = 0.dp)
+                                        AppSettingsDivider(horizontalInset = 0.dp)
 
-                                    AppPressScaleBox(
-                                        onClick = onOpenAddCustomer,
-                                        scaleOnPress = 0.985f,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
+                                        AppPressScaleBox(
+                                            onClick = onOpenAddCustomer,
+                                            scaleOnPress = 0.985f,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 18.dp, vertical = 14.dp),
                                         ) {
-                                            AppText(
-                                                text = strings.addCustomer,
-                                                style = AppTheme.typography.bodyBold,
-                                                color = colors.ink,
-                                            )
-                                            AppIcon(imageVector = AppIcons.Plus, tint = colors.inkMuted, size = 16.dp)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                AppText(
+                                                    text = strings.addCustomer,
+                                                    style = AppTheme.typography.bodyBold,
+                                                    color = colors.ink,
+                                                )
+                                                AppIcon(imageVector = AppIcons.Plus, tint = colors.inkMuted, size = 16.dp)
+                                            }
                                         }
                                     }
                                 }

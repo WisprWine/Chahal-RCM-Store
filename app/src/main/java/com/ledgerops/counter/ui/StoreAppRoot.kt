@@ -424,6 +424,10 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                         feedback.tap()
                                         viewModel.openUnlistedSheet()
                                     },
+                                    onQuickAddToBuy = { query ->
+                                        feedback.confirm()
+                                        viewModel.quickAddToBuyFromSearch(query)
+                                    },
                                 )
 
                                 MainTab.TO_BUY -> ToBuyScreen(
@@ -514,9 +518,9 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                         feedback.tap()
                                         viewModel.openAddCustomer()
                                     },
-                                    onOpenLedgerAdjust = { isSup, id, name, bal ->
+                                    onOpenLedgerAdjust = { isSup, id, name, note, page, bal ->
                                         feedback.tap()
-                                        viewModel.openLedgerAdjust(isSup, id, name, bal)
+                                        viewModel.openLedgerAdjust(isSup, id, name, note, page, bal)
                                     },
                                     onOpenAddEditItem = { iw ->
                                         feedback.tap()
@@ -946,6 +950,10 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     if (!item.bought) feedback.confirm() else feedback.tap()
                     viewModel.toggleToBuyBought(item)
                 },
+                onDeleteNote = { id ->
+                    feedback.undo()
+                    viewModel.deleteToBuyNote(id)
+                },
                 onDismiss = viewModel::dismissSheet,
             )
 
@@ -986,6 +994,10 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     if (!ret.credited) feedback.confirm() else feedback.tap()
                     viewModel.toggleReturnCredited(ret)
                 },
+                onDeleteReturn = { id ->
+                    feedback.undo()
+                    viewModel.deleteStockReturn(id)
+                },
                 onDismiss = viewModel::dismissSheet,
             )
 
@@ -1018,6 +1030,14 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     feedback.confirm()
                     viewModel.addShelf(name)
                 },
+                onRenameShelf = { id, newName ->
+                    feedback.confirm()
+                    viewModel.renameShelf(id, newName)
+                },
+                onDeleteShelf = { id ->
+                    feedback.undo()
+                    viewModel.deleteShelf(id)
+                },
                 onMoveShelf = { idx, delta ->
                     feedback.tap()
                     viewModel.moveShelf(idx, delta)
@@ -1029,9 +1049,9 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                 visible = state.activeSheet is ActiveSheet.AddCreditor,
                 title = strings.addSupplier,
                 nameHint = strings.supplierPlaceholder,
-                onSave = { name, note, bal ->
+                onSave = { name, note, page, bal ->
                     feedback.confirm()
-                    viewModel.saveCreditor(name, note, bal)
+                    viewModel.saveCreditor(name, note, page, bal)
                 },
                 onDismiss = viewModel::dismissSheet,
             )
@@ -1040,18 +1060,32 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                 visible = state.activeSheet is ActiveSheet.AddCustomer,
                 title = strings.addCustomer,
                 nameHint = "Customer Name",
-                onSave = { name, note, bal ->
+                onSave = { name, note, page, bal ->
                     feedback.confirm()
-                    viewModel.saveCustomer(name, note, bal)
+                    viewModel.saveCustomer(name, note, page, bal)
                 },
                 onDismiss = viewModel::dismissSheet,
             )
 
             LedgerAdjustSheet(
                 sheet = state.activeSheet as? ActiveSheet.LedgerAdjust,
+                creditorTxns = state.creditorTxns,
+                tabEntries = state.tabEntries,
                 onConfirm = { isSup, id, amt ->
                     feedback.confirm()
                     if (isSup) viewModel.payCreditor(id, amt) else viewModel.collectFromCustomer(id, amt)
+                },
+                onUpdateDetails = { isSup, id, name, note, page ->
+                    feedback.confirm()
+                    if (isSup) {
+                        viewModel.updateCreditorDetails(id, name, note, page)
+                    } else {
+                        viewModel.updateCustomerDetails(id, name, note, page)
+                    }
+                },
+                onDeleteParty = { isSup, id ->
+                    feedback.undo()
+                    if (isSup) viewModel.deleteCreditor(id) else viewModel.deleteCustomer(id)
                 },
                 onDismiss = viewModel::dismissSheet,
             )
