@@ -6,7 +6,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,7 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -37,10 +36,10 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import coil3.compose.AsyncImage
 import com.ledgerops.counter.R
 import com.ledgerops.counter.core.designsystem.AppText
 import com.ledgerops.counter.core.designsystem.AppTheme
@@ -76,19 +75,16 @@ private data class SplashExhaleMote(
 )
 
 /**
- * Unhurried, sculptural Chahal launch & resume choreography (~2.8s):
- * - Uses the transparent RGBA Photoroom sculptural glass "C" with zero box, circle crop, or border.
- * - Act 1 (0.00 -> 1.15s): 260 micro-particles drift slowly inward along long curved spirals to condense
- *   into the open "C" arc while a soft ambient glow awakens behind the sculpture.
- * - Act 2 (0.55 -> 1.85s): The transparent "C" crystallizes smoothly in depth, caught by a masked diagonal
- *   crystal light sweep (`BlendMode.SrcAtop` confined strictly to the emblem geometry) and a single hairline ripple.
- * - Act 3 (1.10 -> 2.30s): Geist Serif "Chahal" rises cleanly out of a baseline curtain with closing letter tracking
- *   as 90 weightless micro-motes exhale softly into the surrounding space.
- * - Act 4 (2.30 -> 2.80s): Slow parallax dissolve unveiling Counter or Onboarding cleanly.
+ * Unhurried, sculptural Chahal launch & resume choreography:
+ * - Defers all animation progress reads to Draw (`Canvas`, `drawWithCache`) and `graphicsLayer`
+ *   so 0 full-tree recompositions happen during playback.
+ * - Uses async Coil image decoding (`AsyncImage`) for zero main-thread PNG decode stalls.
+ * - Respects `AppTheme.reducedMotion` (instant calm opacity fade).
  */
 @Composable
 fun StartupSplashOverlay(
     visible: Boolean,
+    isResumeReplay: Boolean = false,
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -96,33 +92,51 @@ fun StartupSplashOverlay(
 
     val colors = AppTheme.colors
     val strings = AppTheme.strings
+    val reducedMotion = AppTheme.reducedMotion
     val scope = rememberCoroutineScope()
 
-    val timeline = remember { Animatable(0f) }
+    val timeline = remember(isResumeReplay) { Animatable(if (reducedMotion || isResumeReplay) 0.55f else 0f) }
     val exitAlpha = remember { Animatable(1f) }
     val exitScale = remember { Animatable(1f) }
     var dismissing by remember { mutableStateOf(false) }
+
+    val silkyEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
 
     fun triggerSmoothDismiss() {
         if (dismissing) return
         dismissing = true
         scope.launch {
-            launch { exitScale.animateTo(1.045f, tween(360, easing = FastOutSlowInEasing)) }
-            exitAlpha.animateTo(0f, tween(340, easing = LinearEasing))
+            if (!reducedMotion) {
+                launch { exitScale.animateTo(1.015f, tween(220, easing = FastOutSlowInEasing)) }
+            }
+            exitAlpha.animateTo(0f, tween(200, easing = LinearEasing))
             onFinished()
         }
     }
 
-    val silkyEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-
-    LaunchedEffect(Unit) {
-        timeline.animateTo(1f, tween(durationMillis = 2320, easing = LinearEasing))
-        delay(120L)
-        if (!dismissing) {
-            dismissing = true
-            launch { exitScale.animateTo(1.04f, tween(480, easing = silkyEase)) }
-            exitAlpha.animateTo(0f, tween(460, easing = FastOutSlowInEasing))
+    LaunchedEffect(reducedMotion, isResumeReplay) {
+        if (reducedMotion) {
+            timeline.snapTo(1f)
+            delay(140L)
+            exitAlpha.animateTo(0f, tween(150, easing = LinearEasing))
             onFinished()
+        } else if (isResumeReplay) {
+            // Brief, non-blocking resume welcome (~450ms) rather than repeating full cold-start 2.8s splash
+            timeline.animateTo(1f, tween(durationMillis = 360, easing = FastOutSlowInEasing))
+            if (!dismissing) {
+                dismissing = true
+                exitAlpha.animateTo(0f, tween(200, easing = LinearEasing))
+                onFinished()
+            }
+        } else {
+            timeline.animateTo(1f, tween(durationMillis = 2320, easing = LinearEasing))
+            delay(100L)
+            if (!dismissing) {
+                dismissing = true
+                launch { exitScale.animateTo(1.02f, tween(420, easing = silkyEase)) }
+                exitAlpha.animateTo(0f, tween(380, easing = FastOutSlowInEasing))
+                onFinished()
+            }
         }
     }
 
@@ -160,22 +174,9 @@ fun StartupSplashOverlay(
         }
     }
 
-    val t = timeline.value
-    val logoPhase = ((t - 0.18f) / 0.44f).coerceIn(0f, 1f)
-    val logoEase = silkyEase.transform(logoPhase)
-    val sheenPhase = ((t - 0.42f) / 0.38f).coerceIn(0f, 1f)
-    val ripplePhase = ((t - 0.40f) / 0.44f).coerceIn(0f, 1f)
-    val titlePhase = ((t - 0.46f) / 0.36f).coerceIn(0f, 1f)
-    val titleEase = silkyEase.transform(titlePhase)
-    val letterSpacingSp = lerp(5.2f, -0.3f, titleEase)
-
     val canvasBg = if (colors.isDark) Color.Black else colors.background
     val particleTint = if (colors.isDark) Color.White else Color(0xFF141413)
-    val emblemBacklight = if (colors.isDark) {
-        Color.White.copy(alpha = 0.13f * logoEase)
-    } else {
-        Color.White.copy(alpha = 0.42f * logoEase)
-    }
+    val glowBase = if (colors.isDark) Color.White.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.42f)
 
     Box(
         modifier = modifier
@@ -190,88 +191,101 @@ fun StartupSplashOverlay(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = {
-                    if (timeline.value > 0.25f) {
+                    if (timeline.value > 0.20f) {
                         triggerSmoothDismiss()
                     }
                 },
             ),
         contentAlignment = Alignment.Center,
     ) {
-        // Full-viewport slow micro-particle & optical refraction field
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f - 30.dp.toPx()
-            val maxSpan = size.minDimension
-            val baseC = 54.dp.toPx()
-
-            // Soft edge-free luminance whisper directly behind the transparent sculptural "C"
-            if (logoEase > 0.01f) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        0.0f to emblemBacklight,
-                        0.55f to emblemBacklight.copy(alpha = emblemBacklight.alpha * 0.32f),
-                        1.0f to Color.Transparent,
-                        center = Offset(cx, cy),
-                        radius = 128.dp.toPx(),
-                    ),
-                    radius = 128.dp.toPx(),
-                    center = Offset(cx, cy),
-                )
-            }
-
-            // Act 1: 260 micro-particles drifting lazily inward along curved streamlines
-            inwardMotes.forEach { m ->
-                val local = ((t - m.delayFrac) / m.durationFrac).coerceIn(0f, 1f)
-                if (local > 0f && local < 1f) {
-                    val ease = 1f - (1f - local).pow(3)
-                    val curR = lerp(maxSpan * m.startDistFactor, baseC * m.targetRadiusFactor, ease)
-                    val theta = lerp(m.startAngle, m.targetAngle, ease) + (1f - ease) * m.swirlRad
-                    val x = cx + cos(theta) * curR + sin(local * PI.toFloat()) * m.driftNoise.dp.toPx()
-                    val y = cy + sin(theta) * curR
-                    val fadeIn = (local / 0.22f).coerceIn(0f, 1f)
-                    val fadeOut = if (local > 0.62f) 1f - ((local - 0.62f) / 0.38f) else 1f
-                    val a = (m.peakAlpha * fadeIn * fadeOut).coerceIn(0f, 1f)
-                    if (a > 0.01f) {
-                        drawCircle(
-                            color = particleTint.copy(alpha = a),
-                            radius = m.radiusDp.dp.toPx() * lerp(1.15f, 0.45f, ease),
-                            center = Offset(x, y),
+        if (!reducedMotion && !isResumeReplay) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f - 30.dp.toPx()
+                        val glowRadius = 128.dp.toPx()
+                        val radialGlow = Brush.radialGradient(
+                            0.0f to glowBase,
+                            0.55f to glowBase.copy(alpha = glowBase.alpha * 0.32f),
+                            1.0f to Color.Transparent,
+                            center = Offset(cx, cy),
+                            radius = glowRadius,
                         )
-                    }
-                }
-            }
+                        onDrawBehind {
+                            val t = timeline.value
+                            val logoPhase = ((t - 0.18f) / 0.44f).coerceIn(0f, 1f)
+                            val logoEase = silkyEase.transform(logoPhase)
+                            if (logoEase > 0.01f) {
+                                drawCircle(
+                                    brush = radialGlow,
+                                    radius = glowRadius,
+                                    center = Offset(cx, cy),
+                                    alpha = logoEase,
+                                )
+                            }
+                        }
+                    },
+            ) {
+                val t = timeline.value
+                val cx = size.width / 2f
+                val cy = size.height / 2f - 30.dp.toPx()
+                val maxSpan = size.minDimension
+                val baseC = 54.dp.toPx()
+                val ripplePhase = ((t - 0.40f) / 0.44f).coerceIn(0f, 1f)
 
-            // Single slow hairline optical ripple breathing outward once the "C" settles
-            if (ripplePhase > 0.01f && ripplePhase < 0.99f) {
-                val rEase = 1f - (1f - ripplePhase).pow(2)
-                val r = lerp(52.dp.toPx(), 168.dp.toPx(), rEase)
-                val rippleAlpha = (1f - ripplePhase).pow(1.4f) * (if (colors.isDark) 0.24f else 0.16f)
-                drawCircle(
-                    color = particleTint.copy(alpha = rippleAlpha),
-                    radius = r,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = lerp(1.3.dp.toPx(), 0.35.dp.toPx(), ripplePhase)),
-                )
-            }
-
-            // Act 3: 90 quiet micro-motes exhaling upward & dissolving into air
-            if (t > 0.40f) {
-                exhaleMotes.forEach { m ->
-                    val local = ((t - m.delayFrac) / 0.42f).coerceIn(0f, 1f)
+                inwardMotes.forEach { m ->
+                    val local = ((t - m.delayFrac) / m.durationFrac).coerceIn(0f, 1f)
                     if (local > 0f && local < 1f) {
-                        val ease = 1f - (1f - local).pow(2.4f)
-                        val curR = lerp(baseC * m.startRadiusFactor, m.endDistDp.dp.toPx(), ease)
-                        val x = cx + cos(m.angle) * curR
-                        val y = cy + sin(m.angle) * curR - m.liftUpDp.dp.toPx() * ease
-                        val fadeIn = (local / 0.16f).coerceIn(0f, 1f)
-                        val fadeOut = 1f - local.pow(1.6f)
+                        val ease = 1f - (1f - local).pow(3)
+                        val curR = lerp(maxSpan * m.startDistFactor, baseC * m.targetRadiusFactor, ease)
+                        val theta = lerp(m.startAngle, m.targetAngle, ease) + (1f - ease) * m.swirlRad
+                        val x = cx + cos(theta) * curR + sin(local * PI.toFloat()) * m.driftNoise.dp.toPx()
+                        val y = cy + sin(theta) * curR
+                        val fadeIn = (local / 0.22f).coerceIn(0f, 1f)
+                        val fadeOut = if (local > 0.62f) 1f - ((local - 0.62f) / 0.38f) else 1f
                         val a = (m.peakAlpha * fadeIn * fadeOut).coerceIn(0f, 1f)
                         if (a > 0.01f) {
                             drawCircle(
                                 color = particleTint.copy(alpha = a),
-                                radius = m.radiusDp.dp.toPx() * (1f - ease * 0.45f),
+                                radius = m.radiusDp.dp.toPx() * lerp(1.15f, 0.45f, ease),
                                 center = Offset(x, y),
                             )
+                        }
+                    }
+                }
+
+                if (ripplePhase > 0.01f && ripplePhase < 0.99f) {
+                    val rEase = 1f - (1f - ripplePhase).pow(2)
+                    val r = lerp(52.dp.toPx(), 168.dp.toPx(), rEase)
+                    val rippleAlpha = (1f - ripplePhase).pow(1.4f) * (if (colors.isDark) 0.24f else 0.16f)
+                    drawCircle(
+                        color = particleTint.copy(alpha = rippleAlpha),
+                        radius = r,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = lerp(1.3.dp.toPx(), 0.35.dp.toPx(), ripplePhase)),
+                    )
+                }
+
+                if (t > 0.40f) {
+                    exhaleMotes.forEach { m ->
+                        val local = ((t - m.delayFrac) / 0.42f).coerceIn(0f, 1f)
+                        if (local > 0f && local < 1f) {
+                            val ease = 1f - (1f - local).pow(2.4f)
+                            val curR = lerp(baseC * m.startRadiusFactor, m.endDistDp.dp.toPx(), ease)
+                            val x = cx + cos(m.angle) * curR
+                            val y = cy + sin(m.angle) * curR - m.liftUpDp.dp.toPx() * ease
+                            val fadeIn = (local / 0.16f).coerceIn(0f, 1f)
+                            val fadeOut = 1f - local.pow(1.6f)
+                            val a = (m.peakAlpha * fadeIn * fadeOut).coerceIn(0f, 1f)
+                            if (a > 0.01f) {
+                                drawCircle(
+                                    color = particleTint.copy(alpha = a),
+                                    radius = m.radiusDp.dp.toPx() * (1f - ease * 0.45f),
+                                    center = Offset(x, y),
+                                )
+                            }
                         }
                     }
                 }
@@ -285,42 +299,45 @@ fun StartupSplashOverlay(
                 translationY = lerp(0f, -14.dp.toPx(), (1f - exitAlpha.value).coerceIn(0f, 1f))
             },
         ) {
-            // Transparent RGBA sculptural glass "C" — zero circle crop, zero box, zero border!
-            // Crystal diagonal glint is alpha-locked directly to the "C" silhouette via BlendMode.SrcAtop.
             Box(
                 modifier = Modifier
                     .size(152.dp)
                     .graphicsLayer {
+                        val logoPhase = ((timeline.value - 0.18f) / 0.44f).coerceIn(0f, 1f)
+                        val logoEase = if (reducedMotion) 1f else silkyEase.transform(logoPhase)
                         alpha = logoEase
-                        val sc = lerp(0.76f, 1f, logoEase)
+                        val sc = if (reducedMotion) 1f else lerp(0.84f, 1f, logoEase)
                         scaleX = sc
                         scaleY = sc
                         compositingStrategy = CompositingStrategy.Offscreen
                     }
                     .drawWithContent {
                         drawContent()
-                        if (sheenPhase > 0.01f && sheenPhase < 0.99f) {
-                            val bandW = size.width * 0.36f
-                            val sweepX = lerp(-bandW, size.width + bandW, sheenPhase)
-                            val glintAlpha = sin(sheenPhase * PI.toFloat()) * (if (colors.isDark) 0.42f else 0.50f)
-                            drawRect(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        Color.White.copy(alpha = glintAlpha),
-                                        Color.Transparent,
+                        if (!reducedMotion) {
+                            val sheenPhase = ((timeline.value - 0.42f) / 0.38f).coerceIn(0f, 1f)
+                            if (sheenPhase > 0.01f && sheenPhase < 0.99f) {
+                                val bandW = size.width * 0.36f
+                                val sweepX = lerp(-bandW, size.width + bandW, sheenPhase)
+                                val glintAlpha = sin(sheenPhase * PI.toFloat()) * (if (colors.isDark) 0.42f else 0.50f)
+                                drawRect(
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            Color.White.copy(alpha = glintAlpha),
+                                            Color.Transparent,
+                                        ),
+                                        start = Offset(sweepX - bandW, 0f),
+                                        end = Offset(sweepX + bandW, size.height),
                                     ),
-                                    start = Offset(sweepX - bandW, 0f),
-                                    end = Offset(sweepX + bandW, size.height),
-                                ),
-                                blendMode = BlendMode.SrcAtop,
-                            )
+                                    blendMode = BlendMode.SrcAtop,
+                                )
+                            }
                         }
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.chahal_emblem),
+                AsyncImage(
+                    model = R.drawable.chahal_emblem,
                     contentDescription = strings.storeName,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
@@ -329,7 +346,6 @@ fun StartupSplashOverlay(
 
             Spacer(Modifier.height(14.dp))
 
-            // Baseline-clipped upward curtain reveal for Geist Serif "Chahal"
             Box(
                 modifier = Modifier
                     .clipToBounds()
@@ -340,12 +356,17 @@ fun StartupSplashOverlay(
                     style = AppTheme.typography.displayHero.copy(
                         fontSize = 44.sp,
                         lineHeight = 48.sp,
-                        letterSpacing = letterSpacingSp.sp,
+                        letterSpacing = (-0.3).sp,
                     ),
                     color = colors.ink,
                     modifier = Modifier.graphicsLayer {
+                        val titlePhase = ((timeline.value - 0.46f) / 0.36f).coerceIn(0f, 1f)
+                        val titleEase = if (reducedMotion) 1f else silkyEase.transform(titlePhase)
                         alpha = titleEase
-                        translationY = lerp(34.dp.toPx(), 0f, titleEase)
+                        if (!reducedMotion) {
+                            translationY = lerp(34.dp.toPx(), 0f, titleEase)
+                            scaleX = lerp(1.06f, 1f, titleEase)
+                        }
                     },
                 )
             }

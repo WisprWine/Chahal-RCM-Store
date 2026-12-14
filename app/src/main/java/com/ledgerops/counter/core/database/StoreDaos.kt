@@ -70,6 +70,21 @@ interface ItemDao {
         }
     }
 
+    @Query("SELECT * FROM items WHERE shelfId = :shelfId AND active = 1 AND syncStatus != 'DELETED'")
+    suspend fun getActiveByShelf(shelfId: String): List<ItemEntity>
+
+    @Query("UPDATE items SET shelfId = :newShelfId, updatedAt = :now, syncStatus = 'PENDING' WHERE shelfId = :oldShelfId AND active = 1 AND syncStatus != 'DELETED'")
+    suspend fun reassignShelf(oldShelfId: String, newShelfId: String, now: Long)
+
+    @Query("UPDATE items SET wholesaleCost = :cost WHERE id = :itemId")
+    suspend fun updateWholesaleCost(itemId: String, cost: Int?)
+
+    @Query("UPDATE item_variants SET wholesaleCost = :cost WHERE id = :variantId")
+    suspend fun updateVariantWholesaleCost(variantId: String, cost: Int?)
+
+    @Query("DELETE FROM item_variants WHERE id IN (:ids)")
+    suspend fun deleteVariantsByIds(ids: List<String>)
+
     @Query("UPDATE items SET active = 0, updatedAt = :now, syncStatus = 'DELETED' WHERE id = :itemId")
     suspend fun softDeleteItem(itemId: String, now: Long)
 }
@@ -90,6 +105,9 @@ interface SaleDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSales(sales: List<SaleEntity>)
+
+    @Query("UPDATE sales SET estimatedCost = :estimatedCost WHERE id = :saleId")
+    suspend fun updateEstimatedCost(saleId: String, estimatedCost: Int)
 
     @Query("SELECT * FROM held_baskets ORDER BY createdAt DESC")
     fun observeHeldBaskets(): Flow<List<HeldBasketEntity>>
@@ -217,7 +235,7 @@ interface SyncOutboxDao {
     @Query("SELECT COUNT(*) FROM sync_outbox")
     fun observePendingCount(): Flow<Int>
 
-    @Query("SELECT * FROM sync_outbox ORDER BY createdAt ASC LIMIT :limit")
+    @Query("SELECT * FROM sync_outbox ORDER BY createdAt ASC, seq ASC LIMIT :limit")
     suspend fun getBatch(limit: Int = 50): List<SyncOutboxEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

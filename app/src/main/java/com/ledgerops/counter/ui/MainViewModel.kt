@@ -892,6 +892,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             transient.update { it.copy(authBusy = true, authError = null, authNotice = null) }
             when (val res = SupabaseAuthClient.signInWithPassword(url, key, email, password, code)) {
                 is AuthOutcome.Success -> {
+                    val prevUserId = currentPrefs.account.userId
+                    if (prevUserId.isNotBlank() && prevUserId != res.session.userId) {
+                        repo.clearAllForAccountSwitch()
+                    } else if (currentPrefs.account.isOfflineLocal && currentPrefs.account.role != res.session.role) {
+                        repo.clearAllForAccountSwitch()
+                    }
                     prefs.saveAccountSession(res.session)
                     prefs.setOnboardingCompleted(true)
                     transient.update {
@@ -920,6 +926,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun switchLocalRole(role: UserRole) {
+        val acct = prefs.state.value.account
+        if (!acct.isOfflineLocal && acct.accessToken.isNotBlank()) {
+            showToast("Sign out to switch remote accounts")
+            return
+        }
         prefs.switchLocalRole(role)
         transient.update {
             it.copy(
@@ -936,15 +947,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun signOut() {
-        prefs.signOut()
-        prefs.setOnboardingCompleted(false)
-        transient.update {
-            it.copy(
-                activeTab = MainTab.COUNTER,
-                ownerUnlocked = false,
-                activeSheet = null,
-                toastMessage = "Signed out",
-            )
+        viewModelScope.launch {
+            repo.clearAllForAccountSwitch()
+            prefs.signOut()
+            prefs.setOnboardingCompleted(false)
+            transient.update {
+                it.copy(
+                    activeTab = MainTab.COUNTER,
+                    ownerUnlocked = false,
+                    activeSheet = null,
+                    toastMessage = "Signed out",
+                )
+            }
         }
     }
 }

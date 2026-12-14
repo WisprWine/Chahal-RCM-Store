@@ -171,23 +171,24 @@ fun AppPressScaleBox(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    scaleOnPress: Float = 0.965f,
+    scaleOnPress: Float = 0.96f,
     contentAlignment: Alignment = Alignment.Center,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val view = LocalView.current
+    val reducedMotion = AppTheme.reducedMotion
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) scaleOnPress else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+    val scaleState = animateFloatAsState(
+        targetValue = if (pressed && enabled && !reducedMotion) scaleOnPress else 1f,
+        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 140, easing = FastOutSlowInEasing),
         label = "pressScale",
     )
     Box(
         modifier = modifier
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
             }
             .clickable(
                 interactionSource = interactionSource,
@@ -484,15 +485,16 @@ fun <T> GlidingSegmentedTabs(
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
+    val reducedMotion = AppTheme.reducedMotion
     val selectedIndex = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
     val count = items.size.coerceAtLeast(1)
-    val animatedIndex by animateFloatAsState(
+    val animatedIndexState = animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+        animationSpec = if (reducedMotion) tween(120) else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 460f),
         label = "segPill",
     )
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .height(44.dp)
@@ -502,12 +504,13 @@ fun <T> GlidingSegmentedTabs(
             )
             .padding(4.dp),
     ) {
-        val segWidth = maxWidth / count
         Box(
             modifier = Modifier
-                .offset(x = segWidth * animatedIndex)
-                .width(segWidth)
+                .fillMaxWidth(1f / count)
                 .height(36.dp)
+                .graphicsLayer {
+                    translationX = size.width * animatedIndexState.value
+                }
                 .then(
                     if (colors.isDark) {
                         Modifier
@@ -528,7 +531,6 @@ fun <T> GlidingSegmentedTabs(
                 val activeInk = if (colors.isDark) colors.primaryInk else colors.ink
                 AppPressScaleBox(
                     onClick = { onSelect(key) },
-                    scaleOnPress = 0.97f,
                     modifier = Modifier
                         .weight(1f)
                         .height(36.dp),
@@ -549,16 +551,20 @@ fun <T> GlidingSegmentedTabs(
 fun <T> directionalSlideTransform(
     isForward: Boolean,
     offsetFraction: Int = 5,
+    reducedMotion: Boolean = false,
 ): ContentTransform {
+    if (reducedMotion) {
+        return fadeIn(tween(150)) togetherWith fadeOut(tween(120))
+    }
     val dir = if (isForward) 1 else -1
-    val enterSlide = spring<IntOffset>(dampingRatio = 0.88f, stiffness = 360f)
-    val exitSlide = spring<IntOffset>(dampingRatio = 0.92f, stiffness = 400f)
+    val enterSlide = spring<IntOffset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 400f)
+    val exitSlide = spring<IntOffset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 460f)
     return (
         slideInHorizontally(animationSpec = enterSlide) { w -> (w / offsetFraction) * dir } +
-            fadeIn(animationSpec = tween(220))
+            fadeIn(animationSpec = tween(210))
         ).togetherWith(
         slideOutHorizontally(animationSpec = exitSlide) { w -> -(w / offsetFraction) * dir } +
-            fadeOut(animationSpec = tween(160)),
+            fadeOut(animationSpec = tween(150)),
     )
 }
 
@@ -568,11 +574,16 @@ fun <T : Enum<T>> DirectionalTabContent(
     modifier: Modifier = Modifier,
     content: @Composable (T) -> Unit,
 ) {
+    val reducedMotion = AppTheme.reducedMotion
     AnimatedContent(
         targetState = targetState,
         modifier = modifier,
         transitionSpec = {
-            directionalSlideTransform<T>(isForward = targetState.ordinal >= initialState.ordinal, offsetFraction = 4)
+            directionalSlideTransform<T>(
+                isForward = targetState.ordinal >= initialState.ordinal,
+                offsetFraction = 4,
+                reducedMotion = reducedMotion,
+            )
         },
         label = "tabSlide",
     ) { state ->
@@ -644,6 +655,7 @@ fun OneUiCollapsingScaffold(
     content: @Composable (topInsetPadding: Dp) -> Unit,
 ) {
     val colors = AppTheme.colors
+    val reducedMotion = AppTheme.reducedMotion
     val density = LocalDensity.current
     val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
     val statusTopDp = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
@@ -651,34 +663,42 @@ fun OneUiCollapsingScaffold(
     val expandedHeightDp = maxOf(screenHeightDp * 0.27f, compactHeightDp + 128.dp)
     val totalTravelDp = (expandedHeightDp - compactHeightDp).coerceAtLeast(1.dp)
 
-    val f = collapseState.fraction
-    val currentHeightDp = expandedHeightDp - totalTravelDp * f
-    val expandedAlpha = (1f - (f / 0.50f)).coerceIn(0f, 1f)
-    val collapsedAlpha = ((f - 0.66f) / 0.34f).coerceIn(0f, 1f)
-    val fadeGradientAlpha = maxOf((f / 0.14f).coerceIn(0f, 1f), if (forceTopFade) 1f else 0f)
-    val featherTailDp = 16.dp + 40.dp * fadeGradientAlpha
+    // Constant expanded inset avoids recomposing/relayouting LazyVerticalGrid on every scroll frame
+    val fixedExpandedTopInset = statusTopDp + expandedHeightDp + 22.dp
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .nestedScroll(collapseState.nestedScrollConnection),
     ) {
-        // Scrollable screen body starts below Domchat-proportioned header with generous spacing
-        content(statusTopDp + currentHeightDp + 22.dp)
+        content(fixedExpandedTopInset)
 
-        // Header optical backdrop with continuous soft feathered gradient (never a harsh edge)
+        // Header optical backdrop with continuous soft feathered gradient (Layout/Draw phase only)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(statusTopDp + currentHeightDp + featherTailDp)
+                .layout { measurable, constraints ->
+                    val f = collapseState.fraction
+                    val fadeGradientAlpha = maxOf((f / 0.14f).coerceIn(0f, 1f), if (forceTopFade) 1f else 0f)
+                    val curHeightDp = expandedHeightDp - totalTravelDp * f
+                    val featherTailDp = 16.dp + 40.dp * fadeGradientAlpha
+                    val targetH = (statusTopDp + curHeightDp + featherTailDp).roundToPx().coerceAtLeast(1)
+                    val p = measurable.measure(constraints.copy(minHeight = targetH, maxHeight = targetH))
+                    layout(p.width, targetH) { p.place(0, 0) }
+                }
                 .drawBehind {
-                    val headerPx = with(density) { (statusTopDp + currentHeightDp).toPx() }
+                    val f = collapseState.fraction
+                    val curHeightDp = expandedHeightDp - totalTravelDp * f
+                    val fadeGradientAlpha = maxOf((f / 0.14f).coerceIn(0f, 1f), if (forceTopFade) 1f else 0f)
+                    val headerPx = (statusTopDp + curHeightDp).toPx()
                     val stop = (headerPx / size.height).coerceIn(0.1f, 0.92f)
                     drawRect(
                         brush = Brush.verticalGradient(
                             0.0f to colors.background,
                             (stop * 0.94f) to colors.background.copy(alpha = 0.98f),
-                            (stop + (1f - stop) * 0.45f) to colors.background.copy(alpha = if (fadeGradientAlpha > 0.01f) 0.68f * fadeGradientAlpha else 0.42f),
+                            (stop + (1f - stop) * 0.45f) to colors.background.copy(
+                                alpha = if (fadeGradientAlpha > 0.01f) 0.68f * fadeGradientAlpha else 0.42f,
+                            ),
                             1.0f to Color.Transparent,
                         ),
                     )
@@ -690,52 +710,65 @@ fun OneUiCollapsingScaffold(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .height(currentHeightDp)
+                .layout { measurable, constraints ->
+                    val curH = (expandedHeightDp - totalTravelDp * collapseState.fraction)
+                        .roundToPx()
+                        .coerceAtLeast(compactHeightDp.roundToPx())
+                    val p = measurable.measure(constraints.copy(minHeight = curH, maxHeight = curH))
+                    layout(p.width, curH) { p.place(0, 0) }
+                }
                 .padding(horizontal = 22.dp),
         ) {
-            val titleAreaHeightDp = (currentHeightDp - compactHeightDp).coerceAtLeast(0.dp)
-            if (expandedAlpha > 0.01f && titleAreaHeightDp > 16.dp) {
-                AnimatedContent(
-                    targetState = title to subtitle,
-                    transitionSpec = {
-                        (fadeIn(tween(240)) + slideInVertically(tween(240)) { it / 5 }) togetherWith
-                            (fadeOut(tween(160)) + slideOutVertically(tween(160)) { -it / 5 })
+            AnimatedContent(
+                targetState = title to subtitle,
+                transitionSpec = {
+                    if (reducedMotion) {
+                        fadeIn(tween(140)) togetherWith fadeOut(tween(110))
+                    } else {
+                        (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 5 }) togetherWith
+                            (fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 5 })
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = compactHeightDp)
+                    .layout { measurable, constraints ->
+                        val curH = expandedHeightDp - totalTravelDp * collapseState.fraction
+                        val titleH = (curH - compactHeightDp).roundToPx().coerceAtLeast(0)
+                        val p = measurable.measure(constraints.copy(minHeight = titleH, maxHeight = titleH))
+                        layout(p.width, titleH) { p.place(0, 0) }
+                    }
+                    .graphicsLayer {
+                        val f = collapseState.fraction
+                        alpha = (1f - (f / 0.50f)).coerceIn(0f, 1f)
+                        translationY = if (reducedMotion) 0f else -16.dp.toPx() * f
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = compactHeightDp)
-                        .height(titleAreaHeightDp)
-                        .graphicsLayer {
-                            alpha = expandedAlpha
-                            translationY = -16.dp.toPx() * f
-                        },
-                    label = "expandedHeaderTitle",
-                ) { (curTitle, curSub) ->
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
+                label = "expandedHeaderTitle",
+            ) { (curTitle, curSub) ->
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
+                        AppText(
+                            text = curTitle,
+                            style = AppTheme.typography.displayHero.copy(fontSize = 38.sp, lineHeight = 42.sp),
+                            color = colors.ink,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                        )
+                        if (curSub.isNotBlank()) {
                             AppText(
-                                text = curTitle,
-                                style = AppTheme.typography.displayHero.copy(fontSize = 38.sp, lineHeight = 42.sp),
-                                color = colors.ink,
+                                text = curSub,
+                                style = AppTheme.typography.body.copy(fontSize = 14.5.sp),
+                                color = colors.inkMuted,
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
                             )
-                            if (curSub.isNotBlank()) {
-                                AppText(
-                                    text = curSub,
-                                    style = AppTheme.typography.body.copy(fontSize = 14.5.sp),
-                                    color = colors.inkMuted,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                )
-                            }
                         }
                     }
                 }
@@ -751,26 +784,29 @@ fun OneUiCollapsingScaffold(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(modifier = Modifier.weight(1f)) {
-                    if (collapsedAlpha > 0.01f) {
-                        AnimatedContent(
-                            targetState = title,
-                            transitionSpec = {
+                    AnimatedContent(
+                        targetState = title,
+                        transitionSpec = {
+                            if (reducedMotion) {
+                                fadeIn(tween(140)) togetherWith fadeOut(tween(110))
+                            } else {
                                 (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 }) togetherWith
                                     (fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 3 })
-                            },
-                            modifier = Modifier.graphicsLayer {
-                                alpha = collapsedAlpha
-                                translationY = 6.dp.toPx() * (1f - collapsedAlpha)
-                            },
-                            label = "collapsedHeaderTitle",
-                        ) { curTitle ->
-                            AppText(
-                                text = curTitle,
-                                style = AppTheme.typography.title.copy(fontSize = 21.sp),
-                                color = colors.ink,
-                                maxLines = 1,
-                            )
-                        }
+                            }
+                        },
+                        modifier = Modifier.graphicsLayer {
+                            val ca = ((collapseState.fraction - 0.66f) / 0.34f).coerceIn(0f, 1f)
+                            alpha = ca
+                            translationY = if (reducedMotion) 0f else 6.dp.toPx() * (1f - ca)
+                        },
+                        label = "collapsedHeaderTitle",
+                    ) { curTitle ->
+                        AppText(
+                            text = curTitle,
+                            style = AppTheme.typography.title.copy(fontSize = 21.sp),
+                            color = colors.ink,
+                            maxLines = 1,
+                        )
                     }
                 }
                 Row(
@@ -991,14 +1027,16 @@ fun AppSwitch(
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 22.dp else 0.dp,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f),
+    val reducedMotion = AppTheme.reducedMotion
+    val density = LocalDensity.current
+    val maxPx = with(density) { 22.dp.toPx() }
+    val thumbOffsetState = animateFloatAsState(
+        targetValue = if (checked) maxPx else 0f,
+        animationSpec = if (reducedMotion) tween(100) else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f),
         label = "appSwitchThumb",
     )
     AppPressScaleBox(
         onClick = { onCheckedChange(!checked) },
-        scaleOnPress = 0.94f,
         modifier = modifier
             .width(52.dp)
             .height(30.dp)
@@ -1011,7 +1049,7 @@ fun AppSwitch(
     ) {
         Box(
             modifier = Modifier
-                .offset(x = thumbOffset)
+                .offset { IntOffset(thumbOffsetState.value.roundToInt(), 0) }
                 .size(22.dp)
                 .clip(CircleShape)
                 .background(if (checked) colors.primaryInk else colors.inkMuted),

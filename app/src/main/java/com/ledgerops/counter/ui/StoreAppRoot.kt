@@ -45,6 +45,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -64,6 +66,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shadow as TextShadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -193,21 +196,23 @@ fun StoreAppRoot(viewModel: MainViewModel) {
             }
         }
 
+        val reducedMotion = AppTheme.reducedMotion
         val showSettings = state.activeSheet is ActiveSheet.Settings
         var inGlassSubpage by remember { mutableStateOf(false) }
         LaunchedEffect(showSettings) {
             if (!showSettings) inGlassSubpage = false
         }
         val hasModalOverlay = (state.activeSheet != null && !showSettings) || cameraTarget != null
-        val contentScale by animateFloatAsState(
-            targetValue = if (hasModalOverlay) 0.945f else 1f,
-            animationSpec = tween(260),
+        val modalBackShape = remember { RoundedCornerShape(28.dp) }
+        val contentScaleState = animateFloatAsState(
+            targetValue = if (hasModalOverlay && !reducedMotion) 0.98f else 1f,
+            animationSpec = tween(durationMillis = if (reducedMotion) 0 else if (hasModalOverlay) 240 else 160),
             label = "sheetScaleBack",
         )
-        val contentCorner by animateDpAsState(
-            targetValue = if (hasModalOverlay) 28.dp else 0.dp,
-            animationSpec = tween(260),
-            label = "sheetCornerBack",
+        val contentAlphaState = animateFloatAsState(
+            targetValue = if (hasModalOverlay) 0.72f else 1f,
+            animationSpec = tween(durationMillis = if (reducedMotion) 120 else if (hasModalOverlay) 220 else 150),
+            label = "sheetAlphaBack",
         )
 
         val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
@@ -230,11 +235,11 @@ fun StoreAppRoot(viewModel: MainViewModel) {
         val activeCollapseState = collapseStates.getValue(state.activeTab)
         val activeTabScrolled = tabScrolledMap[state.activeTab] == true
 
-        val visibleTabs = state.visibleTabs
+        val visibleTabs = remember(state.isAdmin) { state.visibleTabs }
         val targetPageIndex = visibleTabs.indexOf(state.activeTab).coerceAtLeast(0)
-        val pageSlideOffset by animateFloatAsState(
+        val pageSlideOffsetState = animateFloatAsState(
             targetValue = targetPageIndex.toFloat(),
-            animationSpec = spring(dampingRatio = 0.88f, stiffness = 520f),
+            animationSpec = if (reducedMotion) tween(120) else spring(dampingRatio = 1.0f, stiffness = 480f),
             label = "tabSlideFloat",
         )
         var showStartupSplash by rememberSaveable { mutableStateOf(true) }
@@ -281,10 +286,20 @@ fun StoreAppRoot(viewModel: MainViewModel) {
             MainTab.OWNER -> if (state.ownerUnlocked) strings.ownerVaultSub else ""
         }
 
-        val dockVisible = state.activeTab == MainTab.COUNTER &&
-            !showSettings &&
-            !hasModalOverlay &&
-            (state.basket.isNotEmpty() || flightController.hasActiveReverseBursts || flightController.pendingDrainRs > 0)
+        val dockVisible by remember(state.activeTab, showSettings, hasModalOverlay, state.basket) {
+            derivedStateOf {
+                state.activeTab == MainTab.COUNTER &&
+                    !showSettings &&
+                    !hasModalOverlay &&
+                    (state.basket.isNotEmpty() || flightController.hasActiveReverseBursts || flightController.pendingDrainRs > 0)
+            }
+        }
+
+        LaunchedEffect(state.activeTab) {
+            if (state.activeTab != MainTab.COUNTER) {
+                flightController.clearImmediate()
+            }
+        }
 
         LaunchedEffect(dockVisible) {
             if (!dockVisible) {
@@ -304,11 +319,13 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        scaleX = contentScale
-                        scaleY = contentScale
-                        alpha = if (hasModalOverlay) 0.72f else 1f
+                        val s = contentScaleState.value
+                        scaleX = s
+                        scaleY = s
+                        alpha = contentAlphaState.value
+                        shape = if (hasModalOverlay) modalBackShape else RectangleShape
+                        clip = hasModalOverlay
                     }
-                    .clip(RoundedCornerShape(contentCorner))
                     .background(colors.background),
             ) {
                 // Everything inside this box is sampled cleanly by the Convx LiquidBottomTabs shader!
@@ -382,12 +399,16 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                         ) {
                             val pageWidthPx = with(density) { maxWidth.toPx() }
                             visibleTabs.forEachIndexed { pageIdx, tabEntry ->
-                                val delta = pageIdx.toFloat() - pageSlideOffset
-                                if (abs(delta) < 1.02f) {
+                                val isPageVisible by remember(pageIdx, pageSlideOffsetState) {
+                                    derivedStateOf { abs(pageIdx.toFloat() - pageSlideOffsetState.value) < 1.02f }
+                                }
+                                if (isPageVisible) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .graphicsLayer { translationX = delta * pageWidthPx },
+                                            .graphicsLayer {
+                                                translationX = (pageIdx.toFloat() - pageSlideOffsetState.value) * pageWidthPx
+                                            },
                                     ) {
                                         when (tabEntry) {
                                 MainTab.COUNTER -> CounterScreen(
@@ -599,16 +620,9 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                 ) {
                     AnimatedVisibility(
                         visible = dockVisible,
-                        enter = slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(180)),
-                        exit = slideOutVertically(tween(220)) { it / 2 } + fadeOut(tween(160)),
+                        enter = if (reducedMotion) fadeIn(tween(140)) else slideInVertically(tween(220)) { it / 2 } + fadeIn(tween(180)),
+                        exit = if (reducedMotion) fadeOut(tween(110)) else slideOutVertically(tween(160)) { it / 2 } + fadeOut(tween(140)),
                     ) {
-                        val rawDisplayedTotal = (state.basketTotal - flightController.pendingFlyRs + flightController.pendingDrainRs)
-                            .coerceAtLeast(0)
-                        val displayedTotal by animateIntAsState(
-                            targetValue = rawDisplayedTotal,
-                            animationSpec = tween(durationMillis = if (flightController.hasActiveBursts) 16 else 260),
-                            label = "dockAmountAnimated",
-                        )
                         val itemWord = if (state.basketCount == 1) strings.itemSingular else strings.itemPlural
                         val cfg = state.prefs.glassConfig
                         val islandTextShadow = remember(colors.isDark) {
@@ -635,12 +649,20 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                         ) {
                             AnimatedVisibility(
                                 visible = state.canUndo,
-                                enter = fadeIn(tween(180)) +
-                                    scaleIn(initialScale = 0.72f, animationSpec = spring(0.75f, 380f)) +
-                                    expandHorizontally(animationSpec = spring(0.80f, 380f)),
-                                exit = fadeOut(tween(140)) +
-                                    scaleOut(targetScale = 0.72f, animationSpec = tween(140)) +
-                                    shrinkHorizontally(animationSpec = tween(160)),
+                                enter = if (reducedMotion) {
+                                    fadeIn(tween(120)) + expandHorizontally(tween(120))
+                                } else {
+                                    fadeIn(tween(180)) +
+                                        scaleIn(initialScale = 0.98f, animationSpec = tween(180)) +
+                                        expandHorizontally(animationSpec = spring(dampingRatio = 1.0f, stiffness = 420f))
+                                },
+                                exit = if (reducedMotion) {
+                                    fadeOut(tween(100)) + shrinkHorizontally(tween(100))
+                                } else {
+                                    fadeOut(tween(140)) +
+                                        scaleOut(targetScale = 0.98f, animationSpec = tween(140)) +
+                                        shrinkHorizontally(animationSpec = tween(140))
+                                },
                             ) {
                                 AppPressScaleBox(
                                     onClick = {
@@ -689,13 +711,10 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    AppText(
-                                        text = "₹$displayedTotal",
-                                        style = AppTheme.typography.priceLarge.copy(
-                                            fontSize = 23.sp,
-                                            shadow = islandTextShadow,
-                                        ),
-                                        color = colors.price,
+                                    DockTotalAmountText(
+                                        basketTotal = state.basketTotal,
+                                        flightController = flightController,
+                                        islandTextShadow = islandTextShadow,
                                         modifier = flightController.modifierForAmountTarget(),
                                     )
                                     Row(
@@ -733,13 +752,18 @@ fun StoreAppRoot(viewModel: MainViewModel) {
 
                     // Role-aware Liquid Glass Floating Capsule Navigation Bar
                     // Non-admin (STAFF) accounts NEVER see the Owner tab!
-                    val allNavItems = listOf(
-                        Triple(MainTab.COUNTER, strings.navCounter, AppIcons.CounterGrid),
-                        Triple(MainTab.TO_BUY, strings.navToBuy, AppIcons.Camera),
-                        Triple(MainTab.BILLS, strings.navBills, AppIcons.Receipt),
-                        Triple(MainTab.OWNER, strings.navOwner, AppIcons.Lock),
-                    )
-                    val navItems = allNavItems.filter { it.first in visibleTabs }
+                    val allNavItems = remember(strings) {
+                        listOf(
+                            Triple(MainTab.COUNTER, strings.navCounter, AppIcons.CounterGrid),
+                            Triple(MainTab.TO_BUY, strings.navToBuy, AppIcons.Camera),
+                            Triple(MainTab.BILLS, strings.navBills, AppIcons.Receipt),
+                            Triple(MainTab.OWNER, strings.navOwner, AppIcons.Lock),
+                        )
+                    }
+                    val navItems = remember(allNavItems, visibleTabs) {
+                        allNavItems.filter { it.first in visibleTabs }
+                    }
+                    val pendingToBuyCount = remember(state.toBuyNotes) { state.toBuyNotes.count { !it.bought } }
                     val selectedIndex = visibleTabs.indexOf(state.activeTab).coerceIn(0, (navItems.lastIndex).coerceAtLeast(0))
                     val navInactiveTint =
                         if (colors.isDark) Color.White.copy(alpha = 0.78f) else Color(0xFF262522)
@@ -761,8 +785,8 @@ fun StoreAppRoot(viewModel: MainViewModel) {
 
                     AnimatedVisibility(
                         visible = !showSettings || inGlassSubpage,
-                        enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 3 },
-                        exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { it / 3 },
+                        enter = if (reducedMotion) fadeIn(tween(120)) else fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 3 },
+                        exit = if (reducedMotion) fadeOut(tween(100)) else fadeOut(tween(140)) + slideOutVertically(tween(160)) { it / 3 },
                     ) {
                         LiquidBottomTabs(
                             selectedTabIndex = { selectedIndex },
@@ -783,9 +807,11 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                         ) {
                             navItems.forEach { (tab, label, icon) ->
                                 val selected = state.activeTab == tab
-                                val pendingToBuy = if (tab == MainTab.TO_BUY) state.toBuyNotes.count { !it.bought } else 0
-                                val heldBills = if (tab == MainTab.BILLS) state.heldBaskets.size else 0
-                                val badge = pendingToBuy + heldBills
+                                val badge = when (tab) {
+                                    MainTab.TO_BUY -> pendingToBuyCount
+                                    MainTab.BILLS -> state.heldBaskets.size
+                                    else -> 0
+                                }
 
                                 LiquidBottomTab {
                                     Box {
@@ -820,23 +846,33 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                     }
                 }
 
-                // 360 Pure White Micro-Particle Forward + Reverse Animation Canvas Layer
-                ParticleStreamOverlay(
-                    controller = flightController,
-                    isDark = colors.isDark,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                // 360 Pure White Micro-Particle Forward + Reverse Animation Canvas Layer (Counter only)
+                if (state.activeTab == MainTab.COUNTER) {
+                    ParticleStreamOverlay(
+                        controller = flightController,
+                        isDark = colors.isDark,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
 
             // Dynamic-Island style floating glass toast pill
             AnimatedVisibility(
                 visible = state.toastMessage != null,
-                enter = fadeIn(tween(180)) +
-                    scaleIn(initialScale = 0.86f, animationSpec = spring(0.72f, 420f)) +
-                    slideInVertically(spring(0.76f, 400f)) { -it },
-                exit = fadeOut(tween(160)) +
-                    scaleOut(targetScale = 0.90f, animationSpec = tween(150)) +
-                    slideOutVertically(tween(160)) { -it },
+                enter = if (reducedMotion) {
+                    fadeIn(tween(120))
+                } else {
+                    fadeIn(tween(180)) +
+                        scaleIn(initialScale = 0.98f, animationSpec = tween(200)) +
+                        slideInVertically(spring(dampingRatio = 1.0f, stiffness = 420f)) { -it }
+                },
+                exit = if (reducedMotion) {
+                    fadeOut(tween(100))
+                } else {
+                    fadeOut(tween(140)) +
+                        scaleOut(targetScale = 0.98f, animationSpec = tween(140)) +
+                        slideOutVertically(tween(140)) { -it }
+                },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
@@ -1117,8 +1153,16 @@ fun StoreAppRoot(viewModel: MainViewModel) {
             // Full-Screen Animated Onboarding Flow (shows on first run or when switching accounts)
             AnimatedVisibility(
                 visible = !state.prefs.onboardingCompleted,
-                enter = fadeIn(tween(260)) + scaleIn(initialScale = 0.97f, animationSpec = spring(0.84f, 340f)),
-                exit = fadeOut(tween(300)) + scaleOut(targetScale = 1.04f, animationSpec = tween(300)),
+                enter = if (reducedMotion) {
+                    fadeIn(tween(160))
+                } else {
+                    fadeIn(tween(240)) + scaleIn(initialScale = 0.985f, animationSpec = tween(240))
+                },
+                exit = if (reducedMotion) {
+                    fadeOut(tween(120))
+                } else {
+                    fadeOut(tween(160)) + scaleOut(targetScale = 1.01f, animationSpec = tween(160))
+                },
             ) {
                 OnboardingScreen(
                     language = state.prefs.language,
@@ -1139,10 +1183,11 @@ fun StoreAppRoot(viewModel: MainViewModel) {
                 )
             }
 
-            // Signature Startup Launch & Resume Reveal (dissolves smoothly into Onboarding or Counter)
+            // Signature Startup Launch & Resume Reveal (full splash on cold start; brief reveal on resume)
             key(splashIteration) {
                 StartupSplashOverlay(
                     visible = showStartupSplash,
+                    isResumeReplay = splashIteration > 1,
                     onFinished = { showStartupSplash = false },
                 )
             }
@@ -1150,18 +1195,60 @@ fun StoreAppRoot(viewModel: MainViewModel) {
     }
 }
 
+@Composable
+private fun DockTotalAmountText(
+    basketTotal: Int,
+    flightController: com.ledgerops.counter.core.designsystem.ParticleFlightController,
+    islandTextShadow: TextShadow,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AppTheme.colors
+    val rawDisplayedTotal = (basketTotal - flightController.pendingFlyRs + flightController.pendingDrainRs)
+        .coerceAtLeast(0)
+    val displayedTotal by animateIntAsState(
+        targetValue = rawDisplayedTotal,
+        animationSpec = tween(durationMillis = if (flightController.hasActiveBursts) 16 else 240),
+        label = "dockAmountAnimated",
+    )
+    AppText(
+        text = "₹$displayedTotal",
+        style = AppTheme.typography.priceLarge.copy(
+            fontSize = 23.sp,
+            shadow = islandTextShadow,
+        ),
+        color = colors.price,
+        modifier = modifier,
+    )
+}
+
+@Composable
 private fun Modifier.liquidGlassCapsuleSurface(
     backdrop: Backdrop,
     config: GlassNavConfig,
     isDark: Boolean,
 ): Modifier {
-    val fillTint =
+    val fillTint = remember(config.surfaceOpacity, isDark) {
         if (isDark) Color(0xFF060608).copy(alpha = config.surfaceOpacity.coerceIn(0.01f, 0.90f))
         else Color(0xFFFAF9F7).copy(alpha = (config.surfaceOpacity + 0.38f).coerceIn(0.48f, 0.72f))
-    return drawBackdrop(
-        backdrop = backdrop,
-        shape = { CircleShape },
-        effects = {
+    }
+    val surfaceBrush = remember(isDark) {
+        Brush.verticalGradient(
+            colors = if (isDark) {
+                listOf(
+                    Color.White.copy(alpha = 0.05f),
+                    Color.Black.copy(alpha = 0.16f),
+                    Color.Black.copy(alpha = 0.24f),
+                )
+            } else {
+                listOf(
+                    Color.White.copy(alpha = 0.36f),
+                    Color.White.copy(alpha = 0.10f),
+                )
+            },
+        )
+    }
+    val effects = remember(config, isDark) {
+        val block: com.ledgerops.counter.core.backdrop.BackdropEffectScope.() -> Unit = {
             if (config.enabled) {
                 colorControls(
                     brightness = if (isDark) -0.10f else 0.30f,
@@ -1184,8 +1271,11 @@ private fun Modifier.liquidGlassCapsuleSurface(
                     )
                 }
             }
-        },
-        highlight = {
+        }
+        block
+    }
+    val highlight = remember(config.highlightOpacity, isDark) {
+        {
             Highlight(
                 width = 0.85.dp,
                 blurRadius = 1.dp,
@@ -1194,32 +1284,31 @@ private fun Modifier.liquidGlassCapsuleSurface(
                     color = Color.White.copy(alpha = if (isDark) 0.58f else 0.96f),
                 ),
             )
-        },
-        shadow = {
+        }
+    }
+    val shadow = remember(isDark) {
+        {
             Shadow(
                 radius = if (isDark) 20.dp else 18.dp,
                 color = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.11f),
             )
-        },
-        onDrawSurface = {
+        }
+    }
+    val onDrawSurface = remember(fillTint, surfaceBrush) {
+        val block: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {
             drawRect(fillTint)
-            drawRect(
-                Brush.verticalGradient(
-                    colors = if (isDark) {
-                        listOf(
-                            Color.White.copy(alpha = 0.05f),
-                            Color.Black.copy(alpha = 0.16f),
-                            Color.Black.copy(alpha = 0.24f),
-                        )
-                    } else {
-                        listOf(
-                            Color.White.copy(alpha = 0.36f),
-                            Color.White.copy(alpha = 0.10f),
-                        )
-                    },
-                ),
-            )
-        },
+            drawRect(surfaceBrush)
+        }
+        block
+    }
+    return drawBackdrop(
+        backdrop = backdrop,
+        shape = { CircleShape },
+        effects = effects,
+        highlight = highlight,
+        shadow = shadow,
+        onDrawSurface = onDrawSurface,
+        backdropScale = 0.5f,
     ).then(
         if (!isDark) Modifier.border(0.75.dp, Color(0x1E141413), CircleShape) else Modifier,
     )

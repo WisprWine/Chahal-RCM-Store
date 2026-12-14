@@ -9,20 +9,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.node.LayoutAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -63,11 +69,38 @@ internal class ParticleBurst(
     val maxEndNs: Long = startNs + (particles.maxOfOrNull { it.delayNs + it.travelNs } ?: 0L)
 }
 
+private data class ParticleAnchorElement(
+    val controller: ParticleFlightController,
+    val anchorKey: String,
+) : ModifierNodeElement<ParticleAnchorNode>() {
+    override fun create() = ParticleAnchorNode(controller, anchorKey)
+    override fun update(node: ParticleAnchorNode) {
+        node.controller = controller
+        node.anchorKey = anchorKey
+    }
+    override fun InspectorInfo.inspectableProperties() {
+        name = "particleAnchor"
+        properties["anchorKey"] = anchorKey
+    }
+}
+
+private class ParticleAnchorNode(
+    var controller: ParticleFlightController,
+    var anchorKey: String,
+) : Modifier.Node(), LayoutAwareModifierNode {
+    override fun onPlaced(coordinates: LayoutCoordinates) {
+        val b = coordinates.boundsInRoot()
+        if (!b.isEmpty) {
+            controller.updateAnchor(anchorKey, Offset(b.center.x, b.center.y))
+        }
+    }
+}
+
 @Stable
 class ParticleFlightController {
-    var dockRect by mutableStateOf(Rect.Zero)
-    var amountRect by mutableStateOf(Rect.Zero)
-    private val anchors = mutableStateMapOf<String, Offset>()
+    var dockRect = Rect.Zero
+    var amountRect = Rect.Zero
+    private val anchors = HashMap<String, Offset>(64)
     private val activeBursts = mutableListOf<ParticleBurst>()
 
     var pendingFlyRs by mutableIntStateOf(0)
@@ -78,17 +111,20 @@ class ParticleFlightController {
         private set
     var dockSpringScale by mutableFloatStateOf(1f)
         private set
-    val hasActiveReverseBursts: Boolean
-        get() = activeBursts.any { it.reverse }
-    val hasActiveBursts: Boolean
-        get() = activeBursts.isNotEmpty()
+    var hasActiveReverseBursts by mutableStateOf(false)
+        private set
+    var hasActiveBursts by mutableStateOf(false)
+        private set
+    var needsFrameLoop by mutableStateOf(false)
+        private set
 
+    var reducedMotion: Boolean = false
     private var lastAnchorKey: String? = null
     private var dockSpringVelY = 0f
     private var dockSpringVelScale = 0f
+    private var elapsedClockNs = 0L
     private var frameTick by mutableLongStateOf(0L)
-    internal var animVersion by mutableIntStateOf(0)
-        private set
+    private var screenExtent = Offset(1080f, 2200f)
 
     fun updateAnchor(key: String, centerInRoot: Offset) {
         anchors[key] = centerInRoot
@@ -100,14 +136,7 @@ class ParticleFlightController {
         }
     }
 
-    private var screenExtent by mutableStateOf(Offset(1080f, 2200f))
-
-    fun modifierForAnchor(key: String): Modifier = Modifier.onGloballyPositioned { coords ->
-        val b = coords.boundsInRoot()
-        if (!b.isEmpty) {
-            anchors[key] = Offset(b.center.x, b.center.y)
-        }
-    }
+    fun modifierForAnchor(key: String): Modifier = ParticleAnchorElement(this, key)
 
     fun modifierForDock(): Modifier = Modifier.onGloballyPositioned { coords ->
         val b = coords.boundsInRoot()
@@ -151,7 +180,7 @@ class ParticleFlightController {
     }
 
     fun launchForward(anchorKey: String, amountRs: Int) {
-        if (amountRs <= 0) return
+        if (amountRs <= 0 || reducedMotion) return
         lastAnchorKey = anchorKey
         val screen = screenExtent
         val start = anchors[anchorKey] ?: Offset(screen.x * 0.5f, screen.y * 0.45f)
@@ -166,7 +195,7 @@ class ParticleFlightController {
     }
 
     fun launchReverse(anchorKey: String, amountRs: Int) {
-        if (amountRs <= 0) return
+        if (amountRs <= 0 || reducedMotion) return
         lastAnchorKey = anchorKey
         val screen = screenExtent
         val end = anchors[anchorKey] ?: Offset(screen.x * 0.5f, screen.y * 0.45f)
@@ -190,6 +219,9 @@ class ParticleFlightController {
         dockSpringScale = 1f
         dockSpringVelY = 0f
         dockSpringVelScale = 0f
+        hasActiveBursts = false
+        hasActiveReverseBursts = false
+        needsFrameLoop = false
     }
 
     private fun enqueueBurst(
@@ -199,8 +231,8 @@ class ParticleFlightController {
         startAnchor: Offset,
         endAnchor: Offset,
     ) {
-        val now = System.nanoTime()
-        val rng = Random(now xor amountRs.toLong())
+        val now = elapsedClockNs
+        val rng = Random(System.nanoTime() xor amountRs.toLong())
         val particles = List(PARTICLES_PER_BURST) { idx ->
             val tFrac = idx.toFloat() / PARTICLES_PER_BURST.toFloat()
             val delayMs = (tFrac * 980f + rng.nextFloat() * 140f).toLong()
@@ -235,12 +267,14 @@ class ParticleFlightController {
             ),
         )
         recomputePendingTotals()
-        animVersion++
+        needsFrameLoop = true
     }
 
-    internal fun stepFrame(nowNs: Long, dtSec: Float) {
-        frameTick = nowNs
+    internal fun stepFrame(dtSec: Float) {
         val clampedDt = dtSec.coerceIn(0.001f, 0.05f)
+        elapsedClockNs += (clampedDt * 1_000_000_000f).toLong()
+        val nowNs = elapsedClockNs
+        frameTick = nowNs
         var anyChanged = false
 
         val iter = activeBursts.iterator()
@@ -275,7 +309,6 @@ class ParticleFlightController {
             recomputePendingTotals()
         }
 
-        // Damped spring integration synced directly to particle impact rhythm
         val stiffness = 210f
         val damping = 17.5f
         val accY = -stiffness * dockSpringY - damping * dockSpringVelY
@@ -285,22 +318,45 @@ class ParticleFlightController {
         val accS = -stiffness * (dockSpringScale - 1f) - damping * dockSpringVelScale
         dockSpringVelScale += accS * clampedDt
         dockSpringScale = (dockSpringScale + dockSpringVelScale * clampedDt * 60f * 0.16f).coerceIn(0.95f, 1.07f)
+
+        val active = activeBursts.isNotEmpty()
+        val springMoving = abs(dockSpringY) > 0.04f || abs(dockSpringScale - 1f) > 0.001f
+        if (!active && !springMoving) {
+            dockSpringY = 0f
+            dockSpringScale = 1f
+            dockSpringVelY = 0f
+            dockSpringVelScale = 0f
+            needsFrameLoop = false
+        }
     }
 
     private fun recomputePendingTotals() {
         var fly = 0
         var drain = 0
+        var anyReverse = false
         for (b in activeBursts) {
             val frac = (b.landedCount.toFloat() / PARTICLES_PER_BURST.toFloat()).coerceIn(0f, 1f)
             val remaining = (b.amountRs * (1f - frac)).roundToInt().coerceAtLeast(0)
-            if (b.reverse) drain += remaining else fly += remaining
+            if (b.reverse) {
+                drain += remaining
+                anyReverse = true
+            } else {
+                fly += remaining
+            }
         }
         pendingFlyRs = fly
         pendingDrainRs = drain
+        hasActiveBursts = activeBursts.isNotEmpty()
+        hasActiveReverseBursts = anyReverse
+    }
+
+    internal fun currentClockNs(): Long {
+        @Suppress("UNUSED_VARIABLE")
+        val t = frameTick
+        return elapsedClockNs
     }
 
     internal fun currentBursts(): List<ParticleBurst> {
-        // Trigger Compose snapshot read when animating
         @Suppress("UNUSED_VARIABLE")
         val t = frameTick
         return activeBursts
@@ -310,18 +366,19 @@ class ParticleFlightController {
 @Composable
 fun rememberParticleFlightController(): ParticleFlightController {
     val controller = remember { ParticleFlightController() }
+    val reducedMotion = AppTheme.reducedMotion
+    controller.reducedMotion = reducedMotion
 
-    LaunchedEffect(controller.animVersion) {
-        var lastNs = 0L
-        while (
-            controller.hasActiveBursts ||
-            kotlin.math.abs(controller.dockSpringY) > 0.04f ||
-            kotlin.math.abs(controller.dockSpringScale - 1f) > 0.001f
-        ) {
-            withFrameNanos { frameNs ->
-                val dt = if (lastNs == 0L) 0.016f else (frameNs - lastNs) / 1_000_000_000f
-                lastNs = frameNs
-                controller.stepFrame(frameNs, dt)
+    LaunchedEffect(controller) {
+        while (true) {
+            snapshotFlow { controller.needsFrameLoop }.first { it }
+            var lastNs = 0L
+            while (controller.needsFrameLoop) {
+                withFrameNanos { frameNs ->
+                    val dt = if (lastNs == 0L) 0.016f else (frameNs - lastNs) / 1_000_000_000f
+                    lastNs = frameNs
+                    controller.stepFrame(dt)
+                }
             }
         }
     }
@@ -340,7 +397,7 @@ fun ParticleStreamOverlay(
         controller.updateScreenSize(size.width, size.height)
         val bursts = controller.currentBursts()
         if (bursts.isEmpty()) return@Canvas
-        val nowNs = System.nanoTime()
+        val nowNs = controller.currentClockNs()
         val pxPerDp = with(density) { 1.dp.toPx() }
 
         val liveTopAmount = controller.liveAmountTopAnchor()
@@ -364,7 +421,6 @@ fun ParticleStreamOverlay(
                 val u = (localNs.toFloat() / p.travelNs.toFloat()).coerceIn(0f, 1f)
                 if (u >= 1f) continue
 
-                // Smooth arc that erupts cleanly out of TOP of amount (reverse) or pours cleanly down into TOP of amount (forward)
                 val easeU = u * u * (3f - 2f * u)
                 val riseEnv = sin(u * PI.toFloat()).pow(0.78f)
                 val topMargin = if (burst.reverse) p0.y else p2.y
@@ -376,7 +432,6 @@ fun ParticleStreamOverlay(
                 val bx = inv * inv * p0.x + 2f * inv * easeU * ctrl.x + easeU * easeU * p2.x
                 val by = inv * inv * p0.y + 2f * inv * easeU * ctrl.y + easeU * easeU * p2.y
 
-                // Keep start/end scatter pinpoint (0 at u=0 and u=1) so every burst cleanly starts/lands at the TOP of ₹ amount!
                 val angle = p.seedAngle + u * p.swirlCycles * (2f * PI.toFloat())
                 val swirl = p.swirlRadius * pxPerDp * riseEnv * riseEnv
                 val px = bx + p.seedOffsetX * pxPerDp * riseEnv + cos(angle) * swirl
@@ -391,7 +446,6 @@ fun ParticleStreamOverlay(
                     if (py > maxAllowedY) py = maxAllowedY
                 }
 
-                // Alpha fade-in on eruption, sharp brightness in flight, smooth absorb on dock/button entry
                 val fadeIn = min(1f, u / 0.14f)
                 val fadeOut = max(0f, min(1f, (1f - u) / 0.12f))
                 val alpha = (p.baseAlpha * fadeIn * fadeOut).coerceIn(0f, 1f)

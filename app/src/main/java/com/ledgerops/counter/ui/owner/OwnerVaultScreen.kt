@@ -19,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,11 +27,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -110,33 +113,76 @@ fun OwnerVaultScreen(
     modifier: Modifier = Modifier,
 ) {
     val strings = AppTheme.strings
-    val scrollState = rememberScrollState()
-    LaunchedEffect(scrollState) {
-        snapshotFlow { scrollState.canScrollBackward }
+    val listState = rememberLazyListState()
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.canScrollBackward }
             .distinctUntilChanged()
             .collect { onScrollBackwardChange(it) }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(
-                start = 20.dp,
-                end = 20.dp,
-                top = topInsetPadding + 14.dp,
-                bottom = bottomInsetPadding,
-            ),
-        verticalArrangement = Arrangement.spacedBy(26.dp),
+    var creditorGroup by remember { mutableStateOf(CreditorsGroup.SUPPLIERS) }
+    var ledgerSearch by remember { mutableStateOf("") }
+    val dayStart = remember {
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
+    val totalPayable = remember(state.creditors) { state.creditors.sumOf { it.balance } }
+    val totalReceivable = remember(state.customers) { state.customers.sumOf { it.balance } }
+    val ledgerQuery = ledgerSearch.trim().lowercase()
+    val filteredCreditors = remember(state.creditors, ledgerQuery) {
+        if (ledgerQuery.isBlank()) state.creditors
+        else state.creditors.filter {
+            it.name.lowercase().contains(ledgerQuery) ||
+                it.notebookPage.lowercase().contains(ledgerQuery) ||
+                it.note.lowercase().contains(ledgerQuery)
+        }
+    }
+    val filteredCustomers = remember(state.customers, ledgerQuery) {
+        if (ledgerQuery.isBlank()) state.customers
+        else state.customers.filter {
+            it.name.lowercase().contains(ledgerQuery) ||
+                it.notebookPage.lowercase().contains(ledgerQuery) ||
+                it.note.lowercase().contains(ledgerQuery)
+        }
+    }
+
+    val cashToday = remember(state.todaySales) {
+        state.todaySales.filter { it.paymentMethod == PaymentMethod.CASH }.sumOf { it.totalAmount }
+    }
+    val upiToday = remember(state.todaySales) {
+        state.todaySales.filter { it.paymentMethod == PaymentMethod.UPI }.sumOf { it.totalAmount }
+    }
+    val khataGivenToday = remember(state.todaySales) {
+        state.todaySales.filter { it.paymentMethod == PaymentMethod.TAB }.sumOf { it.totalAmount }
+    }
+    val khataCollectedToday = remember(state.tabEntries, dayStart) {
+        state.tabEntries.filter { it.createdAt >= dayStart && it.amountDelta < 0 }.sumOf { -it.amountDelta }
+    }
+    val profitToday = remember(state.todaySales) {
+        state.todaySales.sumOf { (it.totalAmount - it.estimatedCost).coerceAtLeast(0) }
+    }
+    val totalToday = remember(state.todaySales) {
+        state.todaySales.sumOf { it.totalAmount }
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            end = 20.dp,
+            top = topInsetPadding + 14.dp,
+            bottom = bottomInsetPadding,
+        ),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        AnimatedContent(
-            targetState = state.ownerUnlocked,
-            transitionSpec = {
-                (fadeIn() + scaleIn(initialScale = 0.96f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.98f))
-            },
-            label = "ownerLockGate",
-        ) { unlocked ->
-            if (!unlocked) {
+        if (!state.ownerUnlocked) {
+            item(key = "owner_lock_gate", contentType = "lock_gate") {
                 OwnerVaultLockGate(
                     showPinPad = state.showPinPad,
                     pinInput = state.pinInput,
@@ -145,41 +191,60 @@ fun OwnerVaultScreen(
                     onTogglePinPad = onTogglePinPad,
                     onPinKey = onPinKey,
                 )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                    GlidingSegmentedTabs(
-                        items = listOf(
-                            OwnerSubTab.RETURNS to strings.ownerReturnsTab,
-                            OwnerSubTab.CREDITORS to strings.ownerCreditorsTab,
-                            OwnerSubTab.SHOP_DAILY to strings.ownerShopTab,
-                        ),
-                        selected = state.ownerSubTab,
-                        onSelect = onSelectSubTab,
-                    )
+            }
+        } else {
+            item(key = "owner_sub_tabs", contentType = "tabs") {
+                GlidingSegmentedTabs(
+                    items = listOf(
+                        OwnerSubTab.RETURNS to strings.ownerReturnsTab,
+                        OwnerSubTab.CREDITORS to strings.ownerCreditorsTab,
+                        OwnerSubTab.SHOP_DAILY to strings.ownerShopTab,
+                    ),
+                    selected = state.ownerSubTab,
+                    onSelect = onSelectSubTab,
+                )
+            }
 
-                    DirectionalTabContent(targetState = state.ownerSubTab) { subTab ->
-                        when (subTab) {
-                            OwnerSubTab.RETURNS -> ReturnsSection(
-                                state = state,
-                                onOpenSnapReturn = onOpenSnapReturn,
-                                onOpenReturnDetail = onOpenReturnDetail,
-                            )
+            when (state.ownerSubTab) {
+                OwnerSubTab.RETURNS -> returnsSectionItems(
+                    stockReturns = state.stockReturns,
+                    onOpenSnapReturn = onOpenSnapReturn,
+                    onOpenReturnDetail = onOpenReturnDetail,
+                )
 
-                            OwnerSubTab.CREDITORS -> CreditorsSection(
-                                state = state,
-                                onOpenAddCreditor = onOpenAddCreditor,
-                                onOpenAddCustomer = onOpenAddCustomer,
-                                onOpenLedgerAdjust = onOpenLedgerAdjust,
-                            )
+                OwnerSubTab.CREDITORS -> creditorsSectionItems(
+                    group = creditorGroup,
+                    onSelectGroup = {
+                        creditorGroup = it
+                        ledgerSearch = ""
+                    },
+                    search = ledgerSearch,
+                    onSearchChange = { ledgerSearch = it },
+                    totalPayable = totalPayable,
+                    totalReceivable = totalReceivable,
+                    hasEnoughPartiesForSearch = state.creditors.size > 3 || state.customers.size > 3,
+                    creditors = filteredCreditors,
+                    allCreditorsEmpty = state.creditors.isEmpty(),
+                    customers = filteredCustomers,
+                    allCustomersEmpty = state.customers.isEmpty(),
+                    onOpenAddCreditor = onOpenAddCreditor,
+                    onOpenAddCustomer = onOpenAddCustomer,
+                    onOpenLedgerAdjust = onOpenLedgerAdjust,
+                )
 
-                            OwnerSubTab.SHOP_DAILY -> ShopDailySection(
-                                state = state,
-                                onOpenAddEditItem = onOpenAddEditItem,
-                                onOpenManageShelves = onOpenManageShelves,
-                            )
-                        }
-                    }
-                }
+                OwnerSubTab.SHOP_DAILY -> shopDailySectionItems(
+                    todayBillsCount = state.todaySales.size,
+                    totalToday = totalToday,
+                    cashToday = cashToday,
+                    upiToday = upiToday,
+                    khataGivenToday = khataGivenToday,
+                    khataCollectedToday = khataCollectedToday,
+                    profitToday = profitToday,
+                    shelvesCount = state.shelves.size,
+                    items = state.items,
+                    onOpenAddEditItem = onOpenAddEditItem,
+                    onOpenManageShelves = onOpenManageShelves,
+                )
             }
         }
     }
@@ -325,82 +390,94 @@ private fun OwnerVaultLockGate(
 }
 
 @Composable
-private fun ReturnsSection(
-    state: StoreUiState,
+private fun LazyListScope.returnsSectionItems(
+    stockReturns: List<StockReturnEntity>,
     onOpenSnapReturn: () -> Unit,
     onOpenReturnDetail: (StockReturnEntity) -> Unit,
 ) {
-    val colors = AppTheme.colors
-    val strings = AppTheme.strings
-
-    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    item(key = "ret_snap", contentType = "cta") {
+        val strings = AppTheme.strings
         AppPrimaryButton(
             text = strings.snapStockReturn,
             icon = AppIcons.Camera,
             onClick = onOpenSnapReturn,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
 
-        if (state.stockReturns.isEmpty()) {
+    if (stockReturns.isEmpty()) {
+        item(key = "ret_empty", contentType = "empty") {
             EmptyLedgerBox("No stock returns logged yet.")
-        } else {
-            AppSettingsGroup(title = strings.returnsTitle.uppercase()) {
-                state.stockReturns.forEachIndexed { idx, ret ->
-                    AppPressScaleBox(
-                        onClick = { onOpenReturnDetail(ret) },
-                        scaleOnPress = 0.985f,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 15.dp),
+        }
+    } else {
+        item(key = "ret_hdr", contentType = "header") {
+            val colors = AppTheme.colors
+            val strings = AppTheme.strings
+            AppText(
+                text = strings.returnsTitle.uppercase(),
+                style = AppTheme.typography.sectionCaps,
+                color = colors.inkMuted,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+        items(stockReturns, key = { "ret_${it.id}" }, contentType = { "return_row" }) { ret ->
+            val colors = AppTheme.colors
+            val strings = AppTheme.strings
+            val photoFile = remember(ret.photoPath) {
+                ret.photoPath.takeIf { it.isNotBlank() }?.let { File(it) }
+            }
+            AppSettingsGroup {
+                AppPressScaleBox(
+                    onClick = { onOpenReturnDetail(ret) },
+                    scaleOnPress = 0.985f,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .appGlassSurface(shape = RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .appGlassSurface(shape = RoundedCornerShape(12.dp)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (ret.photoPath.isNotBlank()) {
-                                    AsyncImage(
-                                        model = File(ret.photoPath),
-                                        contentDescription = ret.label,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                } else {
-                                    AppIcon(imageVector = AppIcons.Camera, tint = colors.inkMuted, size = 18.dp)
-                                }
-                            }
-
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                AppText(text = ret.label, style = AppTheme.typography.bodyBold, maxLines = 1)
-                                AppText(
-                                    text = "${ret.supplierName} · ${if (ret.credited) strings.statusCredited else strings.statusWaiting}",
-                                    style = AppTheme.typography.label,
-                                    color = if (ret.credited) colors.price else colors.inkMuted,
-                                    maxLines = 1,
+                            if (photoFile != null) {
+                                AsyncImage(
+                                    model = photoFile,
+                                    contentDescription = ret.label,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
                                 )
-                            }
-
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                AppText(
-                                    text = "₹${ret.approxValue}",
-                                    style = AppTheme.typography.priceTabular,
-                                    color = if (ret.credited) colors.price else colors.secondary,
-                                )
-                                AppIcon(imageVector = AppIcons.ChevronRight, tint = colors.inkSubtle, size = 15.dp)
+                            } else {
+                                AppIcon(imageVector = AppIcons.Camera, tint = colors.inkMuted, size = 18.dp)
                             }
                         }
-                    }
-                    if (idx < state.stockReturns.lastIndex) {
-                        AppSettingsDivider()
+
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            AppText(text = ret.label, style = AppTheme.typography.bodyBold, maxLines = 1)
+                            AppText(
+                                text = "${ret.supplierName} · ${if (ret.credited) strings.statusCredited else strings.statusWaiting}",
+                                style = AppTheme.typography.label,
+                                color = if (ret.credited) colors.price else colors.inkMuted,
+                                maxLines = 1,
+                            )
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppText(
+                                text = "₹${ret.approxValue}",
+                                style = AppTheme.typography.priceTabular,
+                                color = if (ret.credited) colors.price else colors.secondary,
+                            )
+                            AppIcon(imageVector = AppIcons.ChevronRight, tint = colors.inkSubtle, size = 15.dp)
+                        }
                     }
                 }
             }
@@ -408,136 +485,124 @@ private fun ReturnsSection(
     }
 }
 
-@Composable
-private fun CreditorsSection(
-    state: StoreUiState,
+private fun LazyListScope.creditorsSectionItems(
+    group: CreditorsGroup,
+    onSelectGroup: (CreditorsGroup) -> Unit,
+    search: String,
+    onSearchChange: (String) -> Unit,
+    totalPayable: Int,
+    totalReceivable: Int,
+    hasEnoughPartiesForSearch: Boolean,
+    creditors: List<CreditorEntity>,
+    allCreditorsEmpty: Boolean,
+    customers: List<CustomerEntity>,
+    allCustomersEmpty: Boolean,
     onOpenAddCreditor: () -> Unit,
     onOpenAddCustomer: () -> Unit,
     onOpenLedgerAdjust: (isSupplier: Boolean, id: String, name: String, note: String, notebookPage: String, currentBalance: Int) -> Unit,
 ) {
-    val colors = AppTheme.colors
-    val strings = AppTheme.strings
-    var group by remember { mutableStateOf(CreditorsGroup.SUPPLIERS) }
-    var search by remember { mutableStateOf("") }
-
-    val totalPayable = remember(state.creditors) { state.creditors.sumOf { it.balance } }
-    val totalReceivable = remember(state.customers) { state.customers.sumOf { it.balance } }
-
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    item(key = "cred_tabs", contentType = "tabs") {
+        val strings = AppTheme.strings
         GlidingSegmentedTabs(
             items = listOf(
                 CreditorsGroup.SUPPLIERS to "${strings.suppliersWeOwe} (₹$totalPayable)",
                 CreditorsGroup.CUSTOMERS to "${strings.customerTabs} (₹$totalReceivable)",
             ),
             selected = group,
-            onSelect = {
-                group = it
-                search = ""
-            },
+            onSelect = onSelectGroup,
         )
+    }
 
-        if (state.creditors.size > 3 || state.customers.size > 3) {
+    if (hasEnoughPartiesForSearch) {
+        item(key = "cred_search", contentType = "search") {
+            val strings = AppTheme.strings
             AppTextField(
                 value = search,
-                onValueChange = { search = it },
+                onValueChange = onSearchChange,
                 placeholder = strings.searchLedgerHint,
                 leadingIcon = AppIcons.Search,
             )
         }
+    }
 
-        val q = search.trim().lowercase()
+    when (group) {
+        CreditorsGroup.SUPPLIERS -> {
+            item(key = "sup_hdr", contentType = "header") {
+                val strings = AppTheme.strings
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppText(text = strings.suppliersWeOwe, style = AppTheme.typography.title.copy(fontSize = 19.sp))
+                    AppTonalPill(text = strings.addSupplier, onClick = onOpenAddCreditor)
+                }
+            }
 
-        DirectionalTabContent(targetState = group) { activeGroup ->
-            when (activeGroup) {
-                CreditorsGroup.SUPPLIERS -> {
-                    val list = remember(state.creditors, q) {
-                        if (q.isBlank()) state.creditors
-                        else state.creditors.filter {
-                            it.name.lowercase().contains(q) ||
-                                it.notebookPage.lowercase().contains(q) ||
-                                it.note.lowercase().contains(q)
-                        }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AppText(text = strings.suppliersWeOwe, style = AppTheme.typography.title.copy(fontSize = 19.sp))
-                            AppTonalPill(text = strings.addSupplier, onClick = onOpenAddCreditor)
-                        }
-
-                        if (list.isEmpty()) {
-                            EmptyLedgerBox(if (state.creditors.isEmpty()) "No suppliers added yet." else strings.emptySearch)
-                        } else {
-                            AppSettingsGroup {
-                                list.forEachIndexed { idx, creditor ->
-                                    LedgerPartyRow(
-                                        title = creditor.name,
-                                        notebookPage = creditor.notebookPage,
-                                        subtitle = creditor.note,
-                                        balance = creditor.balance,
-                                        balanceColor = if (creditor.balance > 0) colors.danger else colors.price,
-                                        settledText = strings.settled,
-                                        onClick = {
-                                            onOpenLedgerAdjust(true, creditor.id, creditor.name, creditor.note, creditor.notebookPage, creditor.balance)
-                                        },
-                                    )
-                                    if (idx < list.lastIndex) {
-                                        AppSettingsDivider()
-                                    }
-                                }
-                            }
-                        }
+            if (creditors.isEmpty()) {
+                item(key = "sup_empty", contentType = "empty") {
+                    val strings = AppTheme.strings
+                    EmptyLedgerBox(if (allCreditorsEmpty) "No suppliers added yet." else strings.emptySearch)
+                }
+            } else {
+                items(creditors, key = { "sup_${it.id}" }, contentType = { "ledger_row" }) { creditor ->
+                    val colors = AppTheme.colors
+                    val strings = AppTheme.strings
+                    AppSettingsGroup {
+                        LedgerPartyRow(
+                            title = creditor.name,
+                            notebookPage = creditor.notebookPage,
+                            subtitle = creditor.note,
+                            balance = creditor.balance,
+                            balanceColor = if (creditor.balance > 0) colors.danger else colors.price,
+                            settledText = strings.settled,
+                            onClick = {
+                                onOpenLedgerAdjust(true, creditor.id, creditor.name, creditor.note, creditor.notebookPage, creditor.balance)
+                            },
+                        )
                     }
                 }
+            }
+        }
 
-                CreditorsGroup.CUSTOMERS -> {
-                    val list = remember(state.customers, q) {
-                        if (q.isBlank()) state.customers
-                        else state.customers.filter {
-                            it.name.lowercase().contains(q) ||
-                                it.notebookPage.lowercase().contains(q) ||
-                                it.note.lowercase().contains(q)
-                        }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AppText(text = strings.customerTabs, style = AppTheme.typography.title.copy(fontSize = 19.sp))
-                            AppTonalPill(text = strings.addCustomer, onClick = onOpenAddCustomer)
-                        }
+        CreditorsGroup.CUSTOMERS -> {
+            item(key = "cust_hdr", contentType = "header") {
+                val strings = AppTheme.strings
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppText(text = strings.customerTabs, style = AppTheme.typography.title.copy(fontSize = 19.sp))
+                    AppTonalPill(text = strings.addCustomer, onClick = onOpenAddCustomer)
+                }
+            }
 
-                        if (list.isEmpty()) {
-                            EmptyLedgerBox(if (state.customers.isEmpty()) "No customer khata accounts yet." else strings.emptySearch)
-                        } else {
-                            AppSettingsGroup {
-                                list.forEachIndexed { idx, customer ->
-                                    LedgerPartyRow(
-                                        title = customer.name,
-                                        notebookPage = customer.notebookPage,
-                                        subtitle = customer.note,
-                                        balance = customer.balance,
-                                        balanceColor = if (customer.balance > 0) colors.secondary else colors.price,
-                                        settledText = strings.settled,
-                                        onClick = {
-                                            onOpenLedgerAdjust(false, customer.id, customer.name, customer.note, customer.notebookPage, customer.balance)
-                                        },
-                                    )
-                                    if (idx < list.lastIndex) {
-                                        AppSettingsDivider()
-                                    }
-                                }
-                            }
-                        }
+            if (customers.isEmpty()) {
+                item(key = "cust_empty", contentType = "empty") {
+                    val strings = AppTheme.strings
+                    EmptyLedgerBox(if (allCustomersEmpty) "No customer khata accounts yet." else strings.emptySearch)
+                }
+            } else {
+                items(customers, key = { "cust_${it.id}" }, contentType = { "ledger_row" }) { customer ->
+                    val colors = AppTheme.colors
+                    val strings = AppTheme.strings
+                    AppSettingsGroup {
+                        LedgerPartyRow(
+                            title = customer.name,
+                            notebookPage = customer.notebookPage,
+                            subtitle = customer.note,
+                            balance = customer.balance,
+                            balanceColor = if (customer.balance > 0) colors.secondary else colors.price,
+                            settledText = strings.settled,
+                            onClick = {
+                                onOpenLedgerAdjust(false, customer.id, customer.name, customer.note, customer.notebookPage, customer.balance)
+                            },
+                        )
                     }
                 }
             }
@@ -545,45 +610,22 @@ private fun CreditorsSection(
     }
 }
 
-@Composable
-private fun ShopDailySection(
-    state: StoreUiState,
+private fun LazyListScope.shopDailySectionItems(
+    todayBillsCount: Int,
+    totalToday: Int,
+    cashToday: Int,
+    upiToday: Int,
+    khataGivenToday: Int,
+    khataCollectedToday: Int,
+    profitToday: Int,
+    shelvesCount: Int,
+    items: List<ItemWithVariants>,
     onOpenAddEditItem: (ItemWithVariants?) -> Unit,
     onOpenManageShelves: () -> Unit,
 ) {
-    val colors = AppTheme.colors
-    val strings = AppTheme.strings
-
-    val dayStart = remember {
-        Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-    }
-
-    val cashToday = remember(state.todaySales) {
-        state.todaySales.filter { it.paymentMethod == PaymentMethod.CASH }.sumOf { it.totalAmount }
-    }
-    val upiToday = remember(state.todaySales) {
-        state.todaySales.filter { it.paymentMethod == PaymentMethod.UPI }.sumOf { it.totalAmount }
-    }
-    val khataGivenToday = remember(state.todaySales) {
-        state.todaySales.filter { it.paymentMethod == PaymentMethod.TAB }.sumOf { it.totalAmount }
-    }
-    val khataCollectedToday = remember(state.tabEntries, dayStart) {
-        state.tabEntries.filter { it.createdAt >= dayStart && it.amountDelta < 0 }.sumOf { -it.amountDelta }
-    }
-    val profitToday = remember(state.todaySales) {
-        state.todaySales.sumOf { (it.totalAmount - it.estimatedCost).coerceAtLeast(0) }
-    }
-    val totalToday = remember(state.todaySales) {
-        state.todaySales.sumOf { it.totalAmount }
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        // Group 1: Today's Collection + Khata Day Summary
+    item(key = "today_totals", contentType = "kpi") {
+        val colors = AppTheme.colors
+        val strings = AppTheme.strings
         AppSettingsGroup(title = strings.todayTotals.uppercase()) {
             Column(
                 modifier = Modifier
@@ -603,7 +645,7 @@ private fun ShopDailySection(
                         color = colors.price,
                     )
                     AppText(
-                        text = "${state.todaySales.size} ${strings.billsCountToday}",
+                        text = "$todayBillsCount ${strings.billsCountToday}",
                         style = AppTheme.typography.label.copy(fontWeight = FontWeight.Medium),
                         color = colors.inkMuted,
                     )
@@ -629,18 +671,22 @@ private fun ShopDailySection(
                 }
             }
         }
+    }
 
-        // Group 2: Compact Shelves Row -> opens ManageShelvesSheet popover
+    item(key = "shelves_row", contentType = "shelves") {
+        val strings = AppTheme.strings
         AppSettingsGroup {
             AppSettingsNavRow(
                 title = strings.shelfOrder,
                 subtitle = "Arrange, rename or remove sections",
-                value = "${state.shelves.size}",
+                value = "$shelvesCount",
                 onClick = onOpenManageShelves,
             )
         }
+    }
 
-        // Group 3: Clean Shop Catalogue -> tap any item to open AddEditItemSheet
+    item(key = "cat_hdr", contentType = "header") {
+        val strings = AppTheme.strings
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(
                 modifier = Modifier
@@ -650,66 +696,64 @@ private fun ShopDailySection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppText(
-                    text = "${strings.catalogueCountTitle} (${state.items.size})",
+                    text = "${strings.catalogueCountTitle} (${items.size})",
                     style = AppTheme.typography.title.copy(fontSize = 19.sp),
                 )
             }
-
             AppPrimaryButton(
                 text = strings.addProduct,
                 icon = AppIcons.Plus,
                 onClick = { onOpenAddEditItem(null) },
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+    }
 
-            AppSettingsGroup {
-                state.items.forEachIndexed { idx, entry ->
-                    val item = entry.item
-                    val meta = when (item.pricingType) {
-                        PricingType.VARIANTS -> "${entry.variants.size} ${strings.sizesTag}"
-                        PricingType.LOOSE -> "₹${item.sellingPrice}/kg"
-                        PricingType.SINGLE -> "₹${item.sellingPrice}"
-                    }
-                    AppPressScaleBox(
-                        onClick = { onOpenAddEditItem(entry) },
-                        scaleOnPress = 0.985f,
+    items(items, key = { "cat_${it.item.id}" }, contentType = { "catalog_row" }) { entry ->
+        val colors = AppTheme.colors
+        val strings = AppTheme.strings
+        val item = entry.item
+        val meta = when (item.pricingType) {
+            PricingType.VARIANTS -> "${entry.variants.size} ${strings.sizesTag}"
+            PricingType.LOOSE -> "₹${item.sellingPrice}/kg"
+            PricingType.SINGLE -> "₹${item.sellingPrice}"
+        }
+        AppSettingsGroup {
+            AppPressScaleBox(
+                onClick = { onOpenAddEditItem(entry) },
+                scaleOnPress = 0.985f,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                            .size(46.dp)
+                            .appGlassSurface(shape = RoundedCornerShape(12.dp)),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .appGlassSurface(shape = RoundedCornerShape(12.dp)),
-                            ) {
-                                ProductFullBleedArt(
-                                    photoPath = item.photoPath,
-                                    title = item.mainName,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                            AppText(
-                                text = item.mainName,
-                                style = AppTheme.typography.bodyBold,
-                                maxLines = 1,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                AppText(text = meta, style = AppTheme.typography.priceTabular, color = colors.price)
-                                AppIcon(imageVector = AppIcons.ChevronRight, tint = colors.inkSubtle, size = 15.dp)
-                            }
-                        }
+                        ProductFullBleedArt(
+                            photoPath = item.photoPath,
+                            title = item.mainName,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
-                    if (idx < state.items.lastIndex) {
-                        AppSettingsDivider()
+                    AppText(
+                        text = item.mainName,
+                        style = AppTheme.typography.bodyBold,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppText(text = meta, style = AppTheme.typography.priceTabular, color = colors.price)
+                        AppIcon(imageVector = AppIcons.ChevronRight, tint = colors.inkSubtle, size = 15.dp)
                     }
                 }
             }

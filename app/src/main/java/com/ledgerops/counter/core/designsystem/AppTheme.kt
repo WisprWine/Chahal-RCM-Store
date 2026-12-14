@@ -2,16 +2,21 @@
 
 package com.ledgerops.counter.core.designsystem
 
-import android.os.Build
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import android.animation.ValueAnimator
+import android.content.Context
+import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -19,6 +24,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ledgerops.counter.R
 
 enum class ThemePreference { SYSTEM, LIGHT, DARK }
@@ -276,11 +284,21 @@ private val BaseTypography = AppTypography(
 val LocalAppColors = staticCompositionLocalOf { LightColors }
 val LocalAppTypography = staticCompositionLocalOf { BaseTypography }
 val LocalAppStrings = staticCompositionLocalOf { AppStringsEn }
+val LocalReducedMotion = staticCompositionLocalOf { false }
 
 object AppTheme {
     val colors: AppColors @Composable get() = LocalAppColors.current
     val typography: AppTypography @Composable get() = LocalAppTypography.current
     val strings: AppStrings @Composable get() = LocalAppStrings.current
+    val reducedMotion: Boolean @Composable get() = LocalReducedMotion.current
+}
+
+private fun isReducedMotionEnabled(context: Context): Boolean {
+    val animEnabled = runCatching { ValueAnimator.areAnimatorsEnabled() }.getOrDefault(true)
+    val scale = runCatching {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+    }.getOrDefault(1f)
+    return !animEnabled || scale <= 0.01f
 }
 
 @Composable
@@ -295,35 +313,27 @@ fun AppTheme(
         ThemePreference.DARK -> true
         ThemePreference.LIGHT -> false
     }
-    val target = if (useDark) DarkColors else LightColors
-    val animSpec = tween<Color>(durationMillis = 240)
-    val bg by animateColorAsState(target.background, animSpec, label = "bg")
-    val surface by animateColorAsState(target.surface, animSpec, label = "surface")
-    val surfaceElevated by animateColorAsState(target.surfaceElevated, animSpec, label = "elev")
-    val surfaceSubtle by animateColorAsState(target.surfaceSubtle, animSpec, label = "subtle")
-    val ink by animateColorAsState(target.ink, animSpec, label = "ink")
-    val inkMuted by animateColorAsState(target.inkMuted, animSpec, label = "muted")
-    val primary by animateColorAsState(target.primary, animSpec, label = "primary")
-    val primaryInk by animateColorAsState(target.primaryInk, animSpec, label = "primaryInk")
-    val price by animateColorAsState(target.price, animSpec, label = "price")
-
-    val colors = target.copy(
-        background = bg,
-        surface = surface,
-        surfaceElevated = surfaceElevated,
-        surfaceSubtle = surfaceSubtle,
-        ink = ink,
-        inkMuted = inkMuted,
-        primary = primary,
-        primaryInk = primaryInk,
-        price = price,
-    )
+    val colors = if (useDark) DarkColors else LightColors
     val strings = if (language == AppLanguage.PA) AppStringsPa else AppStringsEn
+
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var reducedMotion by remember(context) { mutableStateOf(isReducedMotionEnabled(context)) }
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                reducedMotion = isReducedMotionEnabled(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     CompositionLocalProvider(
         LocalAppColors provides colors,
         LocalAppTypography provides BaseTypography,
         LocalAppStrings provides strings,
+        LocalReducedMotion provides reducedMotion,
     ) {
         content()
     }

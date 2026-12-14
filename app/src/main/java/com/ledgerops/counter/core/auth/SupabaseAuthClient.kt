@@ -33,6 +33,12 @@ data class AccountSession(
     val isAdmin: Boolean get() = role == UserRole.ADMIN
 }
 
+sealed interface RefreshResult {
+    data class Success(val session: AccountSession) : RefreshResult
+    data object InvalidGrant : RefreshResult
+    data object TransientError : RefreshResult
+}
+
 sealed interface AuthOutcome {
     data class Success(val session: AccountSession, val message: String = "Signed in") : AuthOutcome
     data class PendingEmailVerification(val email: String) : AuthOutcome
@@ -99,6 +105,7 @@ object SupabaseAuthClient {
             ?: return@withContext AuthOutcome.Error("Unexpected authentication response.")
         val user = dto.user ?: return@withContext AuthOutcome.Error("Account details missing in response.")
         val resolved = resolveMembership(base, key, dto.accessToken, user, fallbackStoreCode)
+            ?: return@withContext AuthOutcome.Error("Could not verify store membership. Check your internet connection and try again.")
         AuthOutcome.Success(
             session = AccountSession(
                 userId = user.id,
@@ -159,6 +166,7 @@ object SupabaseAuthClient {
         }
 
         val resolved = resolveMembership(base, key, dto.accessToken, dto.user, cleanCode)
+            ?: return@withContext AuthOutcome.PendingEmailVerification(cleanEmail)
         AuthOutcome.Success(
             session = AccountSession(
                 userId = dto.user.id,
@@ -176,41 +184,55 @@ object SupabaseAuthClient {
         )
     }
 
-    suspend fun refreshSession(
+    suspend fun refreshSessionDetailed(
         supabaseUrl: String,
         anonKey: String,
         current: AccountSession,
-    ): AccountSession? = withContext(Dispatchers.IO) {
+    ): RefreshResult = withContext(Dispatchers.IO) {
         val base = supabaseUrl.trim().trimEnd('/')
         val key = anonKey.trim()
-        if (base.isBlank() || key.isBlank() || current.refreshToken.isBlank()) return@withContext null
+        if (base.isBlank() || key.isBlank() || current.refreshToken.isBlank()) {
+            return@withContext RefreshResult.InvalidGrant
+        }
 
         val payload = buildJsonObject {
             put("refresh_token", current.refreshToken)
         }.toString()
 
         val (code, body) = postJson("$base/auth/v1/token?grant_type=refresh_token", key, payload)
-        if (code !in 200..299) return@withContext null
+        if (code == 400 || code == 401 || code == 403) {
+            return@withContext RefreshResult.InvalidGrant
+        }
+        if (code !in 200..299) return@withContext RefreshResult.TransientError
         val dto = runCatching { json.decodeFromString<SupabaseTokenResponseDto>(body) }.getOrNull()
-            ?: return@withContext null
-        if (dto.accessToken.isBlank()) return@withContext null
+            ?: return@withContext RefreshResult.TransientError
+        if (dto.accessToken.isBlank()) return@withContext RefreshResult.TransientError
         val user = dto.user
         val resolved = if (user != null) {
             resolveMembership(base, key, dto.accessToken, user, current.storeCode)
+                ?: return@withContext RefreshResult.TransientError
         } else {
             ResolvedMembership(current.role, current.storeCode, current.displayName)
         }
-        current.copy(
-            accessToken = dto.accessToken,
-            refreshToken = dto.refreshToken.ifBlank { current.refreshToken },
-            expiresAtEpochSec = (System.currentTimeMillis() / 1000L) + dto.expiresIn,
-            role = resolved.role,
-            storeCode = resolved.storeCode,
-            displayName = resolved.displayName.ifBlank { current.displayName },
-            isSignedIn = true,
-            isOfflineLocal = false,
+        RefreshResult.Success(
+            current.copy(
+                accessToken = dto.accessToken,
+                refreshToken = dto.refreshToken.ifBlank { current.refreshToken },
+                expiresAtEpochSec = (System.currentTimeMillis() / 1000L) + dto.expiresIn,
+                role = resolved.role,
+                storeCode = resolved.storeCode,
+                displayName = resolved.displayName.ifBlank { current.displayName },
+                isSignedIn = true,
+                isOfflineLocal = false,
+            ),
         )
     }
+
+    suspend fun refreshSession(
+        supabaseUrl: String,
+        anonKey: String,
+        current: AccountSession,
+    ): AccountSession? = (refreshSessionDetailed(supabaseUrl, anonKey, current) as? RefreshResult.Success)?.session
 
     private data class ResolvedMembership(
         val role: UserRole,
@@ -224,10 +246,9 @@ object SupabaseAuthClient {
         accessToken: String,
         user: SupabaseAuthUserDto,
         fallbackStoreCode: String,
-    ): ResolvedMembership {
+    ): ResolvedMembership? {
         val metaName = user.userMetadata?.get("display_name")?.jsonPrimitive?.content ?: ""
         val metaCode = user.userMetadata?.get("store_code")?.jsonPrimitive?.content ?: fallbackStoreCode
-        val metaRole = user.userMetadata?.get("role")?.jsonPrimitive?.content
 
         val queryUrl = "$baseUrl/rest/v1/store_members?user_id=eq.${user.id}&select=role,store_code,display_name&limit=1"
         val row = runCatching {
@@ -248,14 +269,15 @@ object SupabaseAuthClient {
             } else {
                 null
             }
-        }.getOrNull()
+        }.getOrNull() ?: return null
 
-        val rawRole = (row?.role ?: metaRole ?: "staff").lowercase()
+        // Never trust userMetadata["role"]; role is strictly sourced from store_members
+        val rawRole = row.role.lowercase()
         val parsedRole = if (rawRole == "admin" || rawRole == "owner") UserRole.ADMIN else UserRole.STAFF
         return ResolvedMembership(
             role = parsedRole,
-            storeCode = (row?.storeCode?.ifBlank { metaCode } ?: metaCode).uppercase(),
-            displayName = row?.displayName?.ifBlank { metaName } ?: metaName,
+            storeCode = row.storeCode.ifBlank { metaCode }.uppercase(),
+            displayName = row.displayName.ifBlank { metaName },
         )
     }
 

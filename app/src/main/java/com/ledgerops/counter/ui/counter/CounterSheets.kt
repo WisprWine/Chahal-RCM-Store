@@ -1155,12 +1155,12 @@ private fun SaleCompletionHero(
                 if (checkT > 0f) {
                     val checkEase = 1f - (1f - checkT).pow(3)
                     val s = sealScale.value
-                    checkPath.reset()
+                    checkPath.rewind()
                     checkPath.moveTo(cx - 13.5.dp.toPx() * s, cy + 1.0.dp.toPx() * s)
                     checkPath.lineTo(cx - 4.0.dp.toPx() * s, cy + 10.5.dp.toPx() * s)
                     checkPath.lineTo(cx + 14.5.dp.toPx() * s, cy - 9.5.dp.toPx() * s)
                     pathMeasure.setPath(checkPath, false)
-                    segmentPath.reset()
+                    segmentPath.rewind()
                     pathMeasure.getSegment(0f, pathMeasure.length * checkEase, segmentPath, true)
                     drawPath(
                         path = segmentPath,

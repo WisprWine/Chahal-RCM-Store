@@ -58,8 +58,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -67,6 +67,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import com.ledgerops.counter.R
 import com.ledgerops.counter.core.auth.UserRole
 import com.ledgerops.counter.core.designsystem.AppIcon
@@ -134,14 +135,7 @@ fun OnboardingScreen(
         }
     }
 
-    val ambient = rememberInfiniteTransition(label = "onboardingDust")
-    val driftPhase by ambient.animateFloat(
-        initialValue = 0f,
-        targetValue = 2f * PI.toFloat(),
-        animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Restart),
-        label = "driftPhase",
-    )
-
+    val reducedMotion = AppTheme.reducedMotion
     val pageBg = if (colors.isDark) Color.Black else colors.background
     val slideEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
 
@@ -195,15 +189,19 @@ fun OnboardingScreen(
                 ) {
                     repeat(3) { idx ->
                         val active = idx == step
-                        val w by animateDpAsState(
+                        val wState = animateDpAsState(
                             targetValue = if (active) 22.dp else 6.dp,
-                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f),
+                            animationSpec = tween(durationMillis = if (reducedMotion) 120 else 220, easing = FastOutSlowInEasing),
                             label = "stepDotW",
                         )
                         Box(
                             modifier = Modifier
-                                .width(w)
                                 .height(4.dp)
+                                .layout { measurable, constraints ->
+                                    val wPx = wState.value.roundToPx()
+                                    val p = measurable.measure(constraints.copy(minWidth = wPx, maxWidth = wPx))
+                                    layout(p.width, p.height) { p.place(0, 0) }
+                                }
                                 .clip(CircleShape)
                                 .background(
                                     when {
@@ -242,20 +240,24 @@ fun OnboardingScreen(
                 AnimatedContent(
                     targetState = step,
                     transitionSpec = {
-                        val forward = targetState >= initialState
-                        (
-                            slideInHorizontally(tween(340, easing = slideEase)) { if (forward) it else -it } +
-                                fadeIn(tween(260, easing = slideEase))
-                            ) togetherWith (
-                            slideOutHorizontally(tween(320, easing = slideEase)) { if (forward) -it / 2 else it / 2 } +
-                                fadeOut(tween(180))
-                            )
+                        if (reducedMotion) {
+                            fadeIn(tween(150)) togetherWith fadeOut(tween(120))
+                        } else {
+                            val forward = targetState >= initialState
+                            (
+                                slideInHorizontally(tween(320, easing = slideEase)) { if (forward) it else -it } +
+                                    fadeIn(tween(240, easing = slideEase))
+                                ) togetherWith (
+                                slideOutHorizontally(tween(220, easing = slideEase)) { if (forward) -it / 2 else it / 2 } +
+                                    fadeOut(tween(160))
+                                )
+                        }
                     },
                     label = "onboardingSteps",
                     modifier = Modifier.fillMaxSize(),
                 ) { activeStep ->
                     when (activeStep) {
-                        0 -> WelcomeStep(driftPhase = driftPhase)
+                        0 -> WelcomeStep()
                         1 -> RoleStep(
                             selectedRole = selectedRole,
                             onSelectRole = {
@@ -334,9 +336,21 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun WelcomeStep(driftPhase: Float) {
+private fun WelcomeStep() {
     val colors = AppTheme.colors
     val strings = AppTheme.strings
+    val reducedMotion = AppTheme.reducedMotion
+    val driftState = if (reducedMotion) {
+        remember { mutableStateOf(0f) }
+    } else {
+        val ambient = rememberInfiniteTransition(label = "onboardingDust")
+        ambient.animateFloat(
+            initialValue = 0f,
+            targetValue = 2f * PI.toFloat(),
+            animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Restart),
+            label = "driftPhase",
+        )
+    }
 
     val dust = remember {
         val rng = Random(918273L)
@@ -364,18 +378,21 @@ private fun WelcomeStep(driftPhase: Float) {
             modifier = Modifier.size(228.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val cx = size.width / 2f
-                val cy = size.height / 2f
-                dust.forEach { d ->
-                    val theta = d.angle + driftPhase * d.speed
-                    val r = d.radiusDp.dp.toPx() + sin(driftPhase * 1.5f + d.phase) * 5.dp.toPx()
-                    val twinkle = 0.14f + 0.38f * (0.5f + 0.5f * sin(driftPhase * 2f + d.phase))
-                    drawCircle(
-                        color = particleColor.copy(alpha = twinkle),
-                        radius = d.sizeDp.dp.toPx(),
-                        center = Offset(cx + cos(theta) * r, cy + sin(theta) * r),
-                    )
+            if (!reducedMotion) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val phase = driftState.value
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    dust.forEach { d ->
+                        val theta = d.angle + phase * d.speed
+                        val r = d.radiusDp.dp.toPx() + sin(phase * 1.5f + d.phase) * 5.dp.toPx()
+                        val twinkle = 0.14f + 0.38f * (0.5f + 0.5f * sin(phase * 2f + d.phase))
+                        drawCircle(
+                            color = particleColor.copy(alpha = twinkle),
+                            radius = d.sizeDp.dp.toPx(),
+                            center = Offset(cx + cos(theta) * r, cy + sin(theta) * r),
+                        )
+                    }
                 }
             }
 
@@ -394,8 +411,8 @@ private fun WelcomeStep(driftPhase: Float) {
                         ),
                     )
                 }
-                Image(
-                    painter = painterResource(id = R.drawable.chahal_emblem),
+                AsyncImage(
+                    model = R.drawable.chahal_emblem,
                     contentDescription = strings.storeName,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),

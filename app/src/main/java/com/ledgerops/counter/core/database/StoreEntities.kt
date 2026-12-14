@@ -1,5 +1,6 @@
 package com.ledgerops.counter.core.database
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -145,10 +146,13 @@ data class CreditorEntity(
     val balance: Int,
     val updatedAt: Long,
     val syncStatus: SyncStatus = SyncStatus.PENDING,
-    val notebookPage: String = "",
+    @ColumnInfo(defaultValue = "''") val notebookPage: String = "",
 )
 
-@Entity(tableName = "creditor_txns")
+@Entity(
+    tableName = "creditor_txns",
+    indices = [Index("creditorId", "createdAt")],
+)
 data class CreditorTxnEntity(
     @PrimaryKey val id: String,
     val creditorId: String,
@@ -166,10 +170,13 @@ data class CustomerEntity(
     val balance: Int,
     val updatedAt: Long,
     val syncStatus: SyncStatus = SyncStatus.PENDING,
-    val notebookPage: String = "",
+    @ColumnInfo(defaultValue = "''") val notebookPage: String = "",
 )
 
-@Entity(tableName = "tab_entries")
+@Entity(
+    tableName = "tab_entries",
+    indices = [Index("customerId", "createdAt")],
+)
 data class TabEntryEntity(
     @PrimaryKey val id: String,
     val customerId: String,
@@ -180,7 +187,10 @@ data class TabEntryEntity(
     val syncStatus: SyncStatus = SyncStatus.PENDING,
 )
 
-@Entity(tableName = "sync_outbox")
+@Entity(
+    tableName = "sync_outbox",
+    indices = [Index("createdAt", "seq")],
+)
 data class SyncOutboxEntity(
     @PrimaryKey val id: String,
     val entityType: String,
@@ -190,4 +200,5 @@ data class SyncOutboxEntity(
     val createdAt: Long,
     val attempts: Int = 0,
     val lastError: String? = null,
+    @ColumnInfo(defaultValue = "0") val seq: Long = 0L,
 )

@@ -55,9 +55,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -178,7 +182,7 @@ fun CounterScreen(
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         // Search capsule + Quick "+ ₹" pill
-        item(span = { GridItemSpan(2) }) {
+        item(key = "search", contentType = "search", span = { GridItemSpan(2) }) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -215,7 +219,7 @@ fun CounterScreen(
         }
 
         // Gliding Underlined Shelf Tabs with Horizontal Edge Fade
-        item(span = { GridItemSpan(2) }) {
+        item(key = "shelves", contentType = "shelves", span = { GridItemSpan(2) }) {
             UnderlinedShelfTabs(
                 tabs = shelfTabs,
                 selectedId = selectedShelfId,
@@ -226,7 +230,7 @@ fun CounterScreen(
 
         // Frequently Sold Horizontal Rail (visible when viewing All with empty search)
         if (q.isBlank() && selectedShelfId == "all" && fastSellers.isNotEmpty()) {
-            item(span = { GridItemSpan(2) }) {
+            item(key = "fast_rail", contentType = "fast_rail", span = { GridItemSpan(2) }) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
@@ -252,11 +256,11 @@ fun CounterScreen(
                             .fullBleedHorizontal(22.dp)
                             .systemGestureExclusion()
                             .nestedScroll(AbsorbHorizontalScroll)
-                            .horizontalEdgeFade(leftWidth = 10.dp, rightWidth = 32.dp),
+                            .horizontalEdgeFade(leftWidth = 10.dp, rightWidth = 32.dp, backgroundColor = colors.background),
                         contentPadding = PaddingValues(horizontal = 22.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        items(fastSellers, key = { "fast_${it.item.id}" }) { entry ->
+                        items(fastSellers, key = { "fast_${it.item.id}" }, contentType = { "fast_card" }) { entry ->
                             val item = entry.item
                             val qty = qtyByItemId[item.id] ?: 0
                             val anchorKey = "fast_${item.id}"
@@ -274,7 +278,7 @@ fun CounterScreen(
         }
 
         // Section Heading for Grid
-        item(span = { GridItemSpan(2) }) {
+        item(key = "all_heading", contentType = "heading", span = { GridItemSpan(2) }) {
             val headingTitle = if (selectedShelfId == "all") {
                 strings.allItemsHeading
             } else {
@@ -309,7 +313,7 @@ fun CounterScreen(
         }
 
         if (filteredItems.isEmpty()) {
-            item(span = { GridItemSpan(2) }) {
+            item(key = "empty_state", contentType = "empty", span = { GridItemSpan(2) }) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -343,7 +347,7 @@ fun CounterScreen(
                 }
             }
         } else {
-            items(filteredItems, key = { it.item.id }) { entry ->
+            items(filteredItems, key = { it.item.id }, contentType = { "product_card" }) { entry ->
                 val item = entry.item
                 val qty = qtyByItemId[item.id] ?: 0
                 val anchorKey = "card_${item.id}"
@@ -368,19 +372,19 @@ private fun UnderlinedShelfTabs(
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
-    val density = LocalDensity.current
+    val reducedMotion = AppTheme.reducedMotion
     val scrollState = rememberScrollState()
     val tabBounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
     val activeBounds = tabBounds[selectedId]
 
-    val indicatorX by animateDpAsState(
-        targetValue = with(density) { (activeBounds?.first ?: 0f).toDp() },
-        animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f),
+    val indXState = animateFloatAsState(
+        targetValue = activeBounds?.first ?: 0f,
+        animationSpec = if (reducedMotion) tween(100) else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 460f),
         label = "tabIndX",
     )
-    val indicatorW by animateDpAsState(
-        targetValue = with(density) { (activeBounds?.second ?: 0f).toDp() },
-        animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f),
+    val indWState = animateFloatAsState(
+        targetValue = activeBounds?.second ?: 0f,
+        animationSpec = if (reducedMotion) tween(100) else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 460f),
         label = "tabIndW",
     )
 
@@ -389,7 +393,7 @@ private fun UnderlinedShelfTabs(
             modifier = Modifier
                 .fullBleedHorizontal(22.dp)
                 .nestedScroll(AbsorbHorizontalScroll)
-                .horizontalEdgeFade(leftWidth = 10.dp, rightWidth = 30.dp)
+                .horizontalEdgeFade(leftWidth = 10.dp, rightWidth = 30.dp, backgroundColor = colors.background)
                 .horizontalScroll(scrollState)
                 .padding(horizontal = 22.dp),
         ) {
@@ -402,7 +406,6 @@ private fun UnderlinedShelfTabs(
                         val active = id == selectedId
                         AppPressScaleBox(
                             onClick = { onSelect(id) },
-                            scaleOnPress = 0.96f,
                             modifier = Modifier
                                 .onGloballyPositioned { coords ->
                                     tabBounds[id] = coords.positionInParent().x to coords.size.width.toFloat()
@@ -421,19 +424,23 @@ private fun UnderlinedShelfTabs(
                     }
                 }
 
-                // Hairline base track + spring gliding white/ink underline
-                Box(modifier = Modifier.height(2.dp)) {
-                    if (activeBounds != null) {
-                        Box(
-                            modifier = Modifier
-                                .offset(x = indicatorX)
-                                .width(indicatorW)
-                                .height(2.dp)
-                                .clip(CircleShape)
-                                .background(colors.ink),
-                        )
-                    }
-                }
+                // Hairline base track + Draw-phase gliding underline (0 recompositions during glide)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .drawWithContent {
+                            val w = indWState.value
+                            if (w > 1f) {
+                                drawRoundRect(
+                                    color = colors.ink,
+                                    topLeft = Offset(indXState.value, 0f),
+                                    size = Size(w, size.height),
+                                    cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+                                )
+                            }
+                        },
+                )
             }
         }
         Box(
@@ -467,9 +474,10 @@ private fun FastSellerFadeCard(
     val sheenSweep = remember { Animatable(1.6f) }
     val popProgress = remember { Animatable(1f) }
 
+    val reducedMotion = AppTheme.reducedMotion
     AppPressScaleBox(
         onClick = {
-            if (item.pricingType == PricingType.SINGLE) {
+            if (item.pricingType == PricingType.SINGLE && !reducedMotion) {
                 scope.launch {
                     sheenSweep.snapTo(-0.35f)
                     sheenSweep.animateTo(1.55f, tween(480, easing = FastOutSlowInEasing))
@@ -481,7 +489,6 @@ private fun FastSellerFadeCard(
             }
             onTap()
         },
-        scaleOnPress = 0.95f,
         modifier = modifier
             .then(anchorModifier)
             .width(134.dp)
@@ -568,24 +575,22 @@ private fun FastSellerFadeCard(
                 )
             }
 
-            // Diagonal optical sheen sweep + floating +₹ pop reward on tap
-            val s = sheenSweep.value
-            if (s in -0.34f..1.52f) {
+            // Diagonal optical sheen sweep + floating +₹ pop reward (reads animatables ONLY in Draw/Layer phase)
+            if (!reducedMotion) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val bandW = size.width * 0.42f
-                    val x = lerp(-bandW, size.width + bandW, s)
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.28f), Color.Transparent),
-                            start = Offset(x - bandW, 0f),
-                            end = Offset(x + bandW, size.height),
-                        ),
-                    )
+                    val s = sheenSweep.value
+                    if (s in -0.34f..1.52f) {
+                        val bandW = size.width * 0.42f
+                        val x = lerp(-bandW, size.width + bandW, s)
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.28f), Color.Transparent),
+                                start = Offset(x - bandW, 0f),
+                                end = Offset(x + bandW, size.height),
+                            ),
+                        )
+                    }
                 }
-            }
-            val pop = popProgress.value
-            if (pop < 0.99f) {
-                val popAlpha = if (pop < 0.22f) (pop / 0.22f) else 1f - ((pop - 0.22f) / 0.78f)
                 AppBadge(
                     text = "+₹$displayPrice",
                     color = if (colors.isDark) Color.Black else Color.White,
@@ -594,11 +599,17 @@ private fun FastSellerFadeCard(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .graphicsLayer {
-                            alpha = popAlpha.coerceIn(0f, 1f)
-                            translationY = -36.dp.toPx() * pop
-                            val sc = lerp(0.86f, 1.06f, (pop * 2.4f).coerceAtMost(1f))
-                            scaleX = sc
-                            scaleY = sc
+                            val pop = popProgress.value
+                            if (pop >= 0.99f) {
+                                alpha = 0f
+                            } else {
+                                val popAlpha = if (pop < 0.22f) (pop / 0.22f) else 1f - ((pop - 0.22f) / 0.78f)
+                                alpha = popAlpha.coerceIn(0f, 1f)
+                                translationY = -36.dp.toPx() * pop
+                                val sc = lerp(0.86f, 1.06f, (pop * 2.4f).coerceAtMost(1f))
+                                scaleX = sc
+                                scaleY = sc
+                            }
                         },
                 )
             }
@@ -635,13 +646,14 @@ private fun TallBleedCounterCard(
         PricingType.SINGLE -> item.unitLabel.ifBlank { "1 unit" }
     }
 
+    val reducedMotion = AppTheme.reducedMotion
     val shape = RoundedCornerShape(24.dp)
     val scope = rememberCoroutineScope()
     val sheenSweep = remember { Animatable(1.6f) }
     val popProgress = remember { Animatable(1f) }
     val cardKick = remember { Animatable(1f) }
     var lastPopPositive by remember { mutableStateOf(true) }
-    val glowBorder by animateFloatAsState(
+    val glowBorderState = animateFloatAsState(
         targetValue = if (qty > 0) 1f else 0f,
         label = "cardActive",
     )
@@ -655,21 +667,22 @@ private fun TallBleedCounterCard(
                 scaleY = cardKick.value
             }
             .appGlassSurface(shape = shape, elevated = true)
-            .then(
-                if (glowBorder > 0.05f) {
-                    Modifier.border(
-                        width = 1.25.dp,
-                        color = colors.primary.copy(alpha = 0.55f * glowBorder),
-                        shape = shape,
+            .drawWithContent {
+                drawContent()
+                val glow = glowBorderState.value
+                if (glow > 0.05f) {
+                    val radiusPx = 24.dp.toPx()
+                    drawRoundRect(
+                        color = colors.primary.copy(alpha = 0.55f * glow),
+                        cornerRadius = CornerRadius(radiusPx, radiusPx),
+                        style = Stroke(width = 1.25.dp.toPx()),
                     )
-                } else {
-                    Modifier
-                },
-            ),
+                }
+            },
     ) {
         AppPressScaleBox(
             onClick = {
-                if (item.pricingType == PricingType.SINGLE) {
+                if (item.pricingType == PricingType.SINGLE && !reducedMotion) {
                     lastPopPositive = true
                     scope.launch {
                         sheenSweep.snapTo(-0.35f)
@@ -680,13 +693,12 @@ private fun TallBleedCounterCard(
                         popProgress.animateTo(1f, tween(660, easing = FastOutSlowInEasing))
                     }
                     scope.launch {
-                        cardKick.snapTo(1.028f)
-                        cardKick.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 420f))
+                        cardKick.snapTo(1.02f)
+                        cardKick.animateTo(1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f))
                     }
                 }
                 onTap()
             },
-            scaleOnPress = 0.96f,
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -812,9 +824,11 @@ private fun TallBleedCounterCard(
                                 AppPressScaleBox(
                                     onClick = {
                                         lastPopPositive = false
-                                        scope.launch {
-                                            popProgress.snapTo(0f)
-                                            popProgress.animateTo(1f, tween(580, easing = FastOutSlowInEasing))
+                                        if (!reducedMotion) {
+                                            scope.launch {
+                                                popProgress.snapTo(0f)
+                                                popProgress.animateTo(1f, tween(580, easing = FastOutSlowInEasing))
+                                            }
                                         }
                                         onDecrement()
                                     },
@@ -847,30 +861,26 @@ private fun TallBleedCounterCard(
                     }
                 }
 
-                // Diagonal pure-white crystal shimmer sweep on item add
-                val s = sheenSweep.value
-                if (s in -0.34f..1.52f) {
+                // Diagonal crystal shimmer + floating +₹/-₹ reward deferred to Draw/Layer phase
+                if (!reducedMotion) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        val bandW = size.width * 0.38f
-                        val x = lerp(-bandW, size.width + bandW, s)
-                        drawRect(
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.White.copy(alpha = 0.24f),
-                                    Color.Transparent,
+                        val s = sheenSweep.value
+                        if (s in -0.34f..1.52f) {
+                            val bandW = size.width * 0.38f
+                            val x = lerp(-bandW, size.width + bandW, s)
+                            drawRect(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color.White.copy(alpha = 0.24f),
+                                        Color.Transparent,
+                                    ),
+                                    start = Offset(x - bandW, 0f),
+                                    end = Offset(x + bandW, size.height),
                                 ),
-                                start = Offset(x - bandW, 0f),
-                                end = Offset(x + bandW, size.height),
-                            ),
-                        )
+                            )
+                        }
                     }
-                }
-
-                // Floating kinetic +₹ / -₹ reward badge drifting smoothly on add/remove
-                val pop = popProgress.value
-                if (pop < 0.99f) {
-                    val popAlpha = if (pop < 0.20f) (pop / 0.20f) else 1f - ((pop - 0.20f) / 0.80f)
                     val travelDp = if (lastPopPositive) -44.dp else 20.dp
                     AppBadge(
                         text = if (lastPopPositive) "+₹$minPrice" else "-₹$minPrice",
@@ -880,11 +890,17 @@ private fun TallBleedCounterCard(
                         modifier = Modifier
                             .align(Alignment.Center)
                             .graphicsLayer {
-                                alpha = popAlpha.coerceIn(0f, 1f)
-                                translationY = travelDp.toPx() * pop
-                                val sc = lerp(0.84f, 1.08f, (pop * 2.5f).coerceAtMost(1f))
-                                scaleX = sc
-                                scaleY = sc
+                                val pop = popProgress.value
+                                if (pop >= 0.99f) {
+                                    alpha = 0f
+                                } else {
+                                    val popAlpha = if (pop < 0.20f) (pop / 0.20f) else 1f - ((pop - 0.20f) / 0.80f)
+                                    alpha = popAlpha.coerceIn(0f, 1f)
+                                    translationY = travelDp.toPx() * pop
+                                    val sc = lerp(0.84f, 1.08f, (pop * 2.5f).coerceAtMost(1f))
+                                    scaleX = sc
+                                    scaleY = sc
+                                }
                             },
                     )
                 }
@@ -901,8 +917,9 @@ fun ProductFullBleedArt(
 ) {
     val colors = AppTheme.colors
     if (photoPath.isNotBlank()) {
+        val photoFile = remember(photoPath) { File(photoPath) }
         AsyncImage(
-            model = File(photoPath),
+            model = photoFile,
             contentDescription = title,
             contentScale = ContentScale.Crop,
             modifier = modifier,

@@ -44,7 +44,7 @@ class StoreTypeConverters {
         TabEntryEntity::class,
         SyncOutboxEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(StoreTypeConverters::class)
@@ -65,13 +65,28 @@ abstract class StoreDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sync_outbox ADD COLUMN seq INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_creditor_txns_creditorId_createdAt ON creditor_txns (creditorId, createdAt)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_tab_entries_customerId_createdAt ON tab_entries (customerId, createdAt)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_sync_outbox_createdAt_seq ON sync_outbox (createdAt, seq)",
+                )
+            }
+        }
+
         fun build(context: Context): StoreDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 StoreDatabase::class.java,
                 "counter_ledger.db",
             )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

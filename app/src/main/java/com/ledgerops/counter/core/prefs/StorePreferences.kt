@@ -8,9 +8,16 @@ import com.ledgerops.counter.core.auth.UserRole
 import com.ledgerops.counter.core.backdrop.catalog.components.GlassNavConfig
 import com.ledgerops.counter.core.designsystem.AppLanguage
 import com.ledgerops.counter.core.designsystem.ThemePreference
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -26,11 +33,14 @@ data class StorePrefsSnapshot(
     val glassConfig: GlassNavConfig = GlassNavConfig(),
     val onboardingCompleted: Boolean = false,
     val account: AccountSession = AccountSession(),
+    val reAuthRequired: Boolean = false,
 )
 
 class StorePreferences(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("counter_app_prefs", Context.MODE_PRIVATE)
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var glassPersistJob: Job? = null
 
     private val _state = MutableStateFlow(readSnapshot())
     val state: StateFlow<StorePrefsSnapshot> = _state.asStateFlow()
@@ -40,7 +50,7 @@ class StorePreferences(context: Context) {
             setOwnerPin("1234")
         }
         if (prefs.getInt(KEY_GLASS_PRESET_VER, 0) < 3) {
-            setGlassConfig(GlassNavConfig())
+            persistGlassConfigSync(GlassNavConfig())
             prefs.edit().putInt(KEY_GLASS_PRESET_VER, 3).apply()
             _state.value = readSnapshot()
         }
@@ -72,6 +82,7 @@ class StorePreferences(context: Context) {
             chromaticAberration = prefs.getBoolean(KEY_GLASS_CA, false),
         ),
         onboardingCompleted = prefs.getBoolean(KEY_ONBOARDING_DONE, false),
+        reAuthRequired = prefs.getBoolean(KEY_REAUTH_REQUIRED, false),
         account = AccountSession(
             userId = prefs.getString(KEY_ACC_USER_ID, "") ?: "",
             email = prefs.getString(KEY_ACC_EMAIL, "") ?: "",
@@ -89,6 +100,22 @@ class StorePreferences(context: Context) {
     )
 
     fun setGlassConfig(config: GlassNavConfig) {
+        _state.update { it.copy(glassConfig = config) }
+        glassPersistJob?.cancel()
+        glassPersistJob = ioScope.launch {
+            delay(180L)
+            persistGlassConfigSync(config)
+        }
+    }
+
+    fun resetGlassConfig() {
+        glassPersistJob?.cancel()
+        val defaults = GlassNavConfig()
+        persistGlassConfigSync(defaults)
+        _state.update { it.copy(glassConfig = defaults) }
+    }
+
+    private fun persistGlassConfigSync(config: GlassNavConfig) {
         prefs.edit()
             .putBoolean(KEY_GLASS_ENABLED, config.enabled)
             .putFloat(KEY_GLASS_BLUR, config.blurRadiusDp)
@@ -102,11 +129,6 @@ class StorePreferences(context: Context) {
             .putBoolean(KEY_GLASS_DEPTH, config.depthEffect)
             .putBoolean(KEY_GLASS_CA, config.chromaticAberration)
             .apply()
-        _state.value = readSnapshot()
-    }
-
-    fun resetGlassConfig() {
-        setGlassConfig(GlassNavConfig())
     }
 
     fun setTheme(theme: ThemePreference) {
@@ -155,19 +177,29 @@ class StorePreferences(context: Context) {
             .putLong(KEY_ACC_EXPIRES, session.expiresAtEpochSec)
             .putBoolean(KEY_ACC_SIGNED_IN, session.isSignedIn)
             .putBoolean(KEY_ACC_LOCAL, session.isOfflineLocal)
+            .putBoolean(KEY_REAUTH_REQUIRED, false)
             .apply()
         _state.value = readSnapshot()
     }
 
+    fun markReAuthRequired(required: Boolean) {
+        prefs.edit()
+            .putBoolean(KEY_REAUTH_REQUIRED, required)
+            .apply()
+        _state.update { it.copy(reAuthRequired = required) }
+    }
+
     fun switchLocalRole(role: UserRole, displayName: String? = null) {
         val current = _state.value.account
+        // Remote signed-in sessions are governed strictly by store_members RLS, never local switching
+        if (!current.isOfflineLocal && current.accessToken.isNotBlank()) return
         saveAccountSession(
             current.copy(
                 role = role,
                 displayName = displayName?.takeIf { it.isNotBlank() }
                     ?: if (role == UserRole.ADMIN) "Store Admin" else "Counter Staff",
                 isSignedIn = true,
-                isOfflineLocal = current.accessToken.isBlank(),
+                isOfflineLocal = true,
             ),
         )
     }
@@ -180,8 +212,10 @@ class StorePreferences(context: Context) {
             .remove(KEY_ACC_ACCESS)
             .remove(KEY_ACC_REFRESH)
             .remove(KEY_ACC_EXPIRES)
+            .putLong(KEY_LAST_SYNC, 0L)
             .putBoolean(KEY_ACC_SIGNED_IN, false)
             .putBoolean(KEY_ACC_LOCAL, true)
+            .putBoolean(KEY_REAUTH_REQUIRED, false)
             .putString(KEY_ACC_ROLE, UserRole.STAFF.name)
             .apply()
         _state.value = readSnapshot()
@@ -243,5 +277,6 @@ class StorePreferences(context: Context) {
         const val KEY_ACC_EXPIRES = "acc_expires"
         const val KEY_ACC_SIGNED_IN = "acc_signed_in"
         const val KEY_ACC_LOCAL = "acc_local"
+        const val KEY_REAUTH_REQUIRED = "reauth_required"
     }
 }

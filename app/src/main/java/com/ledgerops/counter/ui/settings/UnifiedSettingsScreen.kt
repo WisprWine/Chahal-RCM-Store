@@ -1,22 +1,20 @@
 package com.ledgerops.counter.ui.settings
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -27,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,16 +34,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import coil3.compose.AsyncImage
 import com.ledgerops.counter.BuildConfig
 import com.ledgerops.counter.R
 import com.ledgerops.counter.core.auth.UserRole
@@ -871,8 +872,8 @@ private fun SettingsAboutContent() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.chahal_emblem),
+        AsyncImage(
+            model = R.drawable.chahal_emblem,
             contentDescription = strings.storeName,
             contentScale = ContentScale.Fit,
             modifier = Modifier.size(88.dp),
@@ -906,7 +907,11 @@ private fun GlassSliderRow(
     onValueChange: (Float) -> Unit,
 ) {
     val colors = AppTheme.colors
+    val density = LocalDensity.current
+    val thumbSizePx = with(density) { 20.dp.toPx() }
     val fraction = ((value - range.start) / (range.endInclusive - range.start).coerceAtLeast(1e-4f)).coerceIn(0f, 1f)
+    var trackWidthPx by remember { mutableFloatStateOf(1f) }
+
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -916,59 +921,51 @@ private fun GlassSliderRow(
             AppText(text = label, style = AppTheme.typography.bodyBold)
             AppText(text = valueLabel, style = AppTheme.typography.mono, color = colors.price)
         }
-        BoxWithConstraints(
+        fun updateForX(x: Float) {
+            val f = (x / trackWidthPx).coerceIn(0f, 1f)
+            onValueChange(range.start + f * (range.endInclusive - range.start))
+        }
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(28.dp),
+                .height(28.dp)
+                .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                .pointerInput(range) {
+                    detectTapGestures { offset -> updateForX(offset.x) }
+                }
+                .pointerInput(range) {
+                    detectDragGestures { change, _ ->
+                        change.consume()
+                        updateForX(change.position.x)
+                    }
+                },
             contentAlignment = Alignment.CenterStart,
         ) {
-            val density = LocalDensity.current
-            val containerWidth = maxWidth
-            val trackWidthPx = with(density) { containerWidth.toPx() }.coerceAtLeast(1f)
-            val thumbOffsetDp = containerWidth * fraction - 10.dp
-
-            fun updateForX(x: Float) {
-                val f = (x / trackWidthPx).coerceIn(0f, 1f)
-                onValueChange(range.start + f * (range.endInclusive - range.start))
-            }
-
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(range, trackWidthPx) {
-                        detectTapGestures { offset -> updateForX(offset.x) }
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(colors.cardBorder),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(colors.primary),
+            )
+            Box(
+                modifier = Modifier
+                    .graphicsLayer {
+                        val travel = (trackWidthPx - thumbSizePx).coerceAtLeast(0f)
+                        translationX = (trackWidthPx * fraction - thumbSizePx * 0.5f).coerceIn(0f, travel)
                     }
-                    .pointerInput(range, trackWidthPx) {
-                        detectDragGestures { change, _ ->
-                            change.consume()
-                            updateForX(change.position.x)
-                        }
-                    },
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(colors.cardBorder),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(colors.primary),
-                )
-                Box(
-                    modifier = Modifier
-                        .offset(x = thumbOffsetDp.coerceIn(0.dp, (containerWidth - 20.dp).coerceAtLeast(0.dp)))
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(colors.primary)
-                        .border(2.dp, colors.background, CircleShape),
-                )
-            }
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(colors.primary)
+                    .border(2.dp, colors.background, CircleShape),
+            )
         }
     }
 }

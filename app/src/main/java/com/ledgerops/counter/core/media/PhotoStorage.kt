@@ -33,9 +33,26 @@ class PhotoStorage(private val context: Context) {
         outFile.absolutePath
     }
 
-    fun localFileForRemoteObject(remoteRef: String): File {
-        val cleanName = remoteRef.substringAfterLast('/').ifBlank { "remote_${remoteRef.hashCode()}.webp" }
-        return File(photosDir, cleanName)
+    fun localFileForRemoteObject(remoteRef: String): File? {
+        val rawName = remoteRef.substringAfterLast('/').substringBefore('?').trim()
+        val safeName = rawName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        if (safeName.isBlank() || safeName == "." || safeName == ".." || safeName.startsWith("..")) {
+            return null
+        }
+        val candidate = File(photosDir, safeName)
+        return if (candidate.canonicalPath.startsWith(photosDir.canonicalPath + File.separator)) {
+            candidate
+        } else {
+            null
+        }
+    }
+
+    fun clearUserPhotos() {
+        photosDir.listFiles()?.forEach { file ->
+            if (!file.name.startsWith("seed_")) {
+                runCatching { file.delete() }
+            }
+        }
     }
 
     fun resolveSeedNameIfSeed(localPath: String): String? {

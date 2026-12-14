@@ -268,6 +268,85 @@ fun LiquidBottomTabs(
         contentAlignment = Alignment.CenterStart,
     ) {
         val capsuleShape = RoundedCornerShape(percent = 50)
+        val surfaceBrush = remember(isDark) {
+            Brush.verticalGradient(
+                colors = if (isDark) {
+                    listOf(
+                        Color.White.copy(alpha = 0.05f),
+                        Color.Black.copy(alpha = 0.16f),
+                        Color.Black.copy(alpha = 0.24f),
+                    )
+                } else {
+                    listOf(
+                        Color.White.copy(alpha = 0.36f),
+                        Color.White.copy(alpha = 0.10f),
+                    )
+                },
+            )
+        }
+        val outerEffects = remember(config, isDark) {
+            val block: com.ledgerops.counter.core.backdrop.BackdropEffectScope.() -> Unit = {
+                if (config.enabled) {
+                    colorControls(
+                        brightness = if (isDark) -0.10f else 0.30f,
+                        contrast = if (isDark) 0.86f else 0.56f,
+                        saturation = if (isDark) config.vibrancy else (config.vibrancy * 0.60f).coerceIn(0.85f, 1.45f),
+                    )
+                    val clampedBlur = config.blurRadiusDp.coerceIn(0f, 6f)
+                    if (clampedBlur > 0.15f) {
+                        blur(clampedBlur.dp.toPx())
+                    }
+                    val maxSafeHeight = minOf(size.width, size.height) * 0.48f
+                    val hPx = minOf(config.lensHeightDp.dp.toPx(), maxSafeHeight)
+                    val aPx = config.lensAmountDp.dp.toPx()
+                    if (hPx > 0.5f && aPx > 0.5f) {
+                        lens(
+                            refractionHeight = hPx,
+                            refractionAmount = aPx,
+                            depthEffect = config.depthEffect,
+                            chromaticAberration = config.chromaticAberration,
+                        )
+                    }
+                }
+            }
+            block
+        }
+        val outerHighlight = remember(config.highlightOpacity, isDark) {
+            {
+                Highlight(
+                    width = 0.85.dp,
+                    blurRadius = 1.dp,
+                    alpha = config.highlightOpacity.coerceIn(0f, 1f),
+                    style = HighlightStyle.Default(
+                        color = Color.White.copy(alpha = if (isDark) 0.58f else 0.96f),
+                    ),
+                )
+            }
+        }
+        val outerShadow = remember(isDark) {
+            {
+                Shadow(
+                    radius = if (isDark) 20.dp else 18.dp,
+                    color = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.11f),
+                )
+            }
+        }
+        val outerLayerBlock = remember(dampedDragAnimation) {
+            val block: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = {
+                val progress = dampedDragAnimation.pressProgress
+                val scale = lerp(1f, 1f + 10f.dp.toPx() / size.width.coerceAtLeast(1f), progress)
+                scaleX = scale
+                scaleY = scale
+            }
+            block
+        }
+        val outerDrawSurface = remember(resolvedContainerColor, surfaceBrush) {
+            val block: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {
+                drawRect(resolvedContainerColor)
+                drawRect(surfaceBrush)
+            }
+            block
+        }
 
         // 1) Outer Clear Liquid Glass Shell (refracts scrolling screen backdrop cleanly & exports island surface)
         Box(
@@ -277,71 +356,12 @@ fun LiquidBottomTabs(
                     backdrop = backdrop,
                     exportedBackdrop = islandBackdrop,
                     shape = { capsuleShape },
-                    effects = {
-                        if (config.enabled) {
-                            colorControls(
-                                brightness = if (isDark) -0.10f else 0.30f,
-                                contrast = if (isDark) 0.86f else 0.56f,
-                                saturation = if (isDark) config.vibrancy else (config.vibrancy * 0.60f).coerceIn(0.85f, 1.45f),
-                            )
-                            val clampedBlur = config.blurRadiusDp.coerceIn(0f, 6f)
-                            if (clampedBlur > 0.15f) {
-                                blur(clampedBlur.dp.toPx())
-                            }
-                            val maxSafeHeight = minOf(size.width, size.height) * 0.48f
-                            val hPx = minOf(config.lensHeightDp.dp.toPx(), maxSafeHeight)
-                            val aPx = config.lensAmountDp.dp.toPx()
-                            if (hPx > 0.5f && aPx > 0.5f) {
-                                lens(
-                                    refractionHeight = hPx,
-                                    refractionAmount = aPx,
-                                    depthEffect = config.depthEffect,
-                                    chromaticAberration = config.chromaticAberration,
-                                )
-                            }
-                        }
-                    },
-                    highlight = {
-                        Highlight(
-                            width = 0.85.dp,
-                            blurRadius = 1.dp,
-                            alpha = config.highlightOpacity.coerceIn(0f, 1f),
-                            style = HighlightStyle.Default(
-                                color = Color.White.copy(alpha = if (isDark) 0.58f else 0.96f),
-                            ),
-                        )
-                    },
-                    shadow = {
-                        Shadow(
-                            radius = if (isDark) 20.dp else 18.dp,
-                            color = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.11f),
-                        )
-                    },
-                    layerBlock = {
-                        val progress = dampedDragAnimation.pressProgress
-                        val scale = lerp(1f, 1f + 10f.dp.toPx() / size.width.coerceAtLeast(1f), progress)
-                        scaleX = scale
-                        scaleY = scale
-                    },
-                    onDrawSurface = {
-                        drawRect(resolvedContainerColor)
-                        drawRect(
-                            Brush.verticalGradient(
-                                colors = if (isDark) {
-                                    listOf(
-                                        Color.White.copy(alpha = 0.05f),
-                                        Color.Black.copy(alpha = 0.16f),
-                                        Color.Black.copy(alpha = 0.24f),
-                                    )
-                                } else {
-                                    listOf(
-                                        Color.White.copy(alpha = 0.36f),
-                                        Color.White.copy(alpha = 0.10f),
-                                    )
-                                },
-                            ),
-                        )
-                    },
+                    effects = outerEffects,
+                    highlight = outerHighlight,
+                    shadow = outerShadow,
+                    layerBlock = outerLayerBlock,
+                    onDrawSurface = outerDrawSurface,
+                    backdropScale = 0.5f,
                 )
                 .then(
                     if (!isDark) Modifier.border(0.75.dp, Color(0x1E141413), capsuleShape) else Modifier,
@@ -440,6 +460,60 @@ fun LiquidBottomTabs(
             if (isDark) Color.White.copy(alpha = config.puckOpacity.coerceIn(0.01f, 0.45f))
             else Color.White.copy(alpha = (config.puckOpacity + 0.58f).coerceIn(0.62f, 0.84f))
 
+        val puckEffects = remember(config, dampedDragAnimation) {
+            val block: com.ledgerops.counter.core.backdrop.BackdropEffectScope.() -> Unit = {
+                if (config.enabled) {
+                    val progress = dampedDragAnimation.pressProgress
+                    val lensMult = lerp(0.55f, 1.0f, progress)
+                    val maxSafeHeight = minOf(size.width, size.height) * 0.46f
+                    val hPx = minOf((config.lensHeightDp * lensMult).dp.toPx(), maxSafeHeight)
+                    val aPx = (config.lensAmountDp * lensMult).dp.toPx()
+                    if (hPx > 0.5f && aPx > 0.5f) {
+                        lens(
+                            refractionHeight = hPx,
+                            refractionAmount = aPx,
+                            depthEffect = config.depthEffect,
+                            chromaticAberration = config.chromaticAberration,
+                        )
+                    }
+                }
+            }
+            block
+        }
+        val puckHighlight = remember(config.highlightOpacity, dampedDragAnimation) {
+            {
+                val progress = dampedDragAnimation.pressProgress
+                Highlight.Default.copy(
+                    width = 0.85.dp,
+                    alpha = lerp(0.50f, 1.0f, progress) * config.highlightOpacity,
+                )
+            }
+        }
+        val puckShadow = remember(isDark, dampedDragAnimation) {
+            {
+                val progress = dampedDragAnimation.pressProgress
+                Shadow(
+                    radius = 12.dp,
+                    alpha = if (isDark) 0.25f + 0.45f * progress else 0.12f + 0.14f * progress,
+                )
+            }
+        }
+        val puckInnerShadow = remember(isDark, dampedDragAnimation) {
+            {
+                val progress = dampedDragAnimation.pressProgress
+                InnerShadow(
+                    radius = 6.dp * progress,
+                    alpha = progress * if (isDark) 0.45f else 0.10f,
+                )
+            }
+        }
+        val puckDrawSurface = remember(puckFillColor) {
+            val block: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {
+                drawRect(puckFillColor)
+            }
+            block
+        }
+
         // 4) Unified Puck Glass Lens over Combined(screen, island, active tabs):
         // refracts the frosted/tinted ISLAND ITSELF + crisp active icon with zero duplicates!
         Box(
@@ -450,47 +524,11 @@ fun LiquidBottomTabs(
                 .drawBackdrop(
                     backdrop = puckBackdrop,
                     shape = { capsuleShape },
-                    effects = {
-                        if (config.enabled) {
-                            val progress = dampedDragAnimation.pressProgress
-                            val lensMult = lerp(0.55f, 1.0f, progress)
-                            val maxSafeHeight = minOf(size.width, size.height) * 0.46f
-                            val hPx = minOf((config.lensHeightDp * lensMult).dp.toPx(), maxSafeHeight)
-                            val aPx = (config.lensAmountDp * lensMult).dp.toPx()
-                            if (hPx > 0.5f && aPx > 0.5f) {
-                                lens(
-                                    refractionHeight = hPx,
-                                    refractionAmount = aPx,
-                                    depthEffect = config.depthEffect,
-                                    chromaticAberration = config.chromaticAberration,
-                                )
-                            }
-                        }
-                    },
-                    highlight = {
-                        val progress = dampedDragAnimation.pressProgress
-                        Highlight.Default.copy(
-                            width = 0.85.dp,
-                            alpha = lerp(0.50f, 1.0f, progress) * config.highlightOpacity,
-                        )
-                    },
-                    shadow = {
-                        val progress = dampedDragAnimation.pressProgress
-                        Shadow(
-                            radius = 12.dp,
-                            alpha = if (isDark) 0.25f + 0.45f * progress else 0.12f + 0.14f * progress,
-                        )
-                    },
-                    innerShadow = {
-                        val progress = dampedDragAnimation.pressProgress
-                        InnerShadow(
-                            radius = 6.dp * progress,
-                            alpha = progress * if (isDark) 0.45f else 0.10f,
-                        )
-                    },
-                    onDrawSurface = {
-                        drawRect(puckFillColor)
-                    },
+                    effects = puckEffects,
+                    highlight = puckHighlight,
+                    shadow = puckShadow,
+                    innerShadow = puckInnerShadow,
+                    onDrawSurface = puckDrawSurface,
                 ),
         )
     }

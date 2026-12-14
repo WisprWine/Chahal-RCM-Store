@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlin.time.TimeSource
 
@@ -36,8 +37,18 @@ class DampedDragAnimation(
     private var pressJob: Job? = null
     private var releaseJob: Job? = null
     private var settleJob: Job? = null
+    private val dragChannel = Channel<Float>(Channel.CONFLATED)
     private val velocityTracker = VelocityTracker()
     private val startMark = TimeSource.Monotonic.markNow()
+
+    init {
+        animationScope.launch {
+            for (nextVal in dragChannel) {
+                valueAnimation.snapTo(nextVal)
+                recordVelocity(nextVal)
+            }
+        }
+    }
 
     private fun nowMillis(): Long = startMark.elapsedNow().inWholeMilliseconds
 
@@ -64,10 +75,7 @@ class DampedDragAnimation(
     fun dragTo(value: Float) {
         val coerced = if (value.isFinite()) value.coerceIn(valueRange) else valueAnimation.value
         settleJob?.cancel()
-        animationScope.launch {
-            valueAnimation.snapTo(coerced)
-            recordVelocity(coerced)
-        }
+        dragChannel.trySend(coerced)
     }
 
     fun endDrag(targetIndex: Int) {

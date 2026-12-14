@@ -8,10 +8,12 @@ import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -23,6 +25,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
+import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -38,24 +41,58 @@ fun Modifier.fullBleedHorizontal(horizontalPadding: Dp = 16.dp): Modifier =
 fun Modifier.horizontalEdgeFade(
     leftWidth: Dp = 14.dp,
     rightWidth: Dp = 32.dp,
-): Modifier = this
-    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-    .drawWithContent {
+    backgroundColor: Color = Color.Transparent,
+): Modifier = if (backgroundColor != Color.Transparent) {
+    drawWithContent {
         drawContent()
-        val w = size.width
-        if (w <= 1f) return@drawWithContent
-        val leftFrac = (leftWidth.toPx() / w).coerceIn(0f, 0.25f)
-        val rightFrac = (rightWidth.toPx() / w).coerceIn(0f, 0.35f)
-        drawRect(
-            brush = Brush.horizontalGradient(
-                0f to Color.Transparent,
-                leftFrac to Color.Black,
-                (1f - rightFrac).coerceAtLeast(leftFrac) to Color.Black,
-                1f to Color.Transparent,
-            ),
-            blendMode = BlendMode.DstIn,
-        )
+        val lw = leftWidth.toPx().coerceAtMost(size.width * 0.25f)
+        val rw = rightWidth.toPx().coerceAtMost(size.width * 0.35f)
+        if (lw > 1f) {
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0f to backgroundColor,
+                    1f to Color.Transparent,
+                    startX = 0f,
+                    endX = lw,
+                ),
+                topLeft = Offset.Zero,
+                size = Size(lw, size.height),
+            )
+        }
+        if (rw > 1f) {
+            val startX = size.width - rw
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0f to Color.Transparent,
+                    1f to backgroundColor,
+                    startX = startX,
+                    endX = size.width,
+                ),
+                topLeft = Offset(startX, 0f),
+                size = Size(rw, size.height),
+            )
+        }
     }
+} else {
+    this
+        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        .drawWithContent {
+            drawContent()
+            val w = size.width
+            if (w <= 1f) return@drawWithContent
+            val leftFrac = (leftWidth.toPx() / w).coerceIn(0f, 0.25f)
+            val rightFrac = (rightWidth.toPx() / w).coerceIn(0f, 0.35f)
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0f to Color.Transparent,
+                    leftFrac to Color.Black,
+                    (1f - rightFrac).coerceAtLeast(leftFrac) to Color.Black,
+                    1f to Color.Transparent,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+}
 
 fun Modifier.bottomEdgeFade(fadeHeight: Dp = 76.dp): Modifier = this
     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
@@ -116,33 +153,41 @@ class AppFeedback(
     }
 
     private fun playPcm(pcm: ShortArray) {
-        runCatching {
-            val track = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(sampleRate)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build()
-                )
-                .setBufferSizeInBytes(pcm.size * 2)
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .build()
-            track.write(pcm, 0, pcm.size)
-            track.setNotificationMarkerPosition(pcm.size)
-            track.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
-                override fun onMarkerReached(t: AudioTrack) {
-                    runCatching { t.release() }
-                }
-                override fun onPeriodicNotification(t: AudioTrack) = Unit
-            })
-            track.play()
+        audioExecutor.execute {
+            runCatching {
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build(),
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sampleRate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build(),
+                    )
+                    .setBufferSizeInBytes(pcm.size * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+                track.write(pcm, 0, pcm.size)
+                track.setNotificationMarkerPosition(pcm.size)
+                track.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
+                    override fun onMarkerReached(t: AudioTrack) {
+                        runCatching { t.release() }
+                    }
+                    override fun onPeriodicNotification(t: AudioTrack) = Unit
+                })
+                track.play()
+            }
+        }
+    }
+
+    private companion object {
+        val audioExecutor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "ChahalAudio").apply { isDaemon = true }
         }
     }
 
@@ -166,9 +211,8 @@ fun rememberAppFeedback(soundEnabled: Boolean): AppFeedback {
     val view = LocalView.current
     val context = LocalContext.current
     val feedback = remember(view, context) { AppFeedback(view, context) }
-    DisposableEffect(soundEnabled) {
+    SideEffect {
         feedback.soundEnabled = soundEnabled
-        onDispose {}
     }
     return feedback
 }

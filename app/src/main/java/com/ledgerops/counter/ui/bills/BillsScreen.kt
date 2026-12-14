@@ -3,14 +3,16 @@ package com.ledgerops.counter.ui.bills
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -57,27 +59,25 @@ fun BillsScreen(
 ) {
     val colors = AppTheme.colors
     val strings = AppTheme.strings
-    val scrollState = rememberScrollState()
-    LaunchedEffect(scrollState) {
-        snapshotFlow { scrollState.canScrollBackward }
+    val listState = rememberLazyListState()
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.canScrollBackward }
             .distinctUntilChanged()
             .collect { onScrollBackwardChange(it) }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(
-                start = 20.dp,
-                end = 20.dp,
-                top = topInsetPadding + 14.dp,
-                bottom = bottomInsetPadding,
-            ),
-        verticalArrangement = Arrangement.spacedBy(26.dp),
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            end = 20.dp,
+            top = topInsetPadding + 14.dp,
+            bottom = bottomInsetPadding,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // On Hold (compact calm summary rows -> tap for detail + Resume)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item(key = "held_hdr", contentType = "header") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -88,8 +88,10 @@ fun BillsScreen(
                 AppText(text = strings.parkedBaskets, style = AppTheme.typography.title.copy(fontSize = 19.sp))
                 AppText(text = "${state.heldBaskets.size}", style = AppTheme.typography.mono, color = colors.inkMuted)
             }
+        }
 
-            if (state.heldBaskets.isEmpty()) {
+        if (state.heldBaskets.isEmpty()) {
+            item(key = "held_empty", contentType = "empty") {
                 AppSettingsGroup {
                     Box(
                         modifier = Modifier
@@ -99,66 +101,64 @@ fun BillsScreen(
                         AppText(text = strings.noParkedBaskets, style = AppTheme.typography.body, color = colors.inkMuted)
                     }
                 }
-            } else {
+            }
+        } else {
+            items(state.heldBaskets, key = { "held_${it.id}" }, contentType = { "held_row" }) { held ->
+                val timeText = remember(held.createdAt) {
+                    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(held.createdAt))
+                }
                 AppSettingsGroup {
-                    state.heldBaskets.forEachIndexed { idx, held ->
-                        val timeText = remember(held.createdAt) {
-                            DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(held.createdAt))
-                        }
-                        AppPressScaleBox(
-                            onClick = { onOpenHeldDetail(held) },
-                            scaleOnPress = 0.985f,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                    AppPressScaleBox(
+                        onClick = { onOpenHeldDetail(held) },
+                        scaleOnPress = 0.985f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                AppText(
+                                    text = "${held.itemCount} ${if (held.itemCount == 1) strings.itemSingular else strings.itemPlural}",
+                                    style = AppTheme.typography.bodyBold,
+                                )
+                                AppText(text = "Parked · $timeText", style = AppTheme.typography.label, color = colors.inkMuted)
+                            }
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    AppText(
-                                        text = "${held.itemCount} ${if (held.itemCount == 1) strings.itemSingular else strings.itemPlural}",
-                                        style = AppTheme.typography.bodyBold,
-                                    )
-                                    AppText(text = "Parked · $timeText", style = AppTheme.typography.label, color = colors.inkMuted)
-                                }
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    AppText(
-                                        text = "₹${held.totalAmount}",
-                                        style = AppTheme.typography.priceCard,
-                                        color = colors.price,
-                                    )
-                                    AppIcon(imageVector = AppIcons.ChevronRight, tint = colors.inkSubtle, size = 15.dp)
-                                }
+                                AppText(
+                                    text = "₹${held.totalAmount}",
+                                    style = AppTheme.typography.priceCard,
+                                    color = colors.price,
+                                )
+                                AppIcon(imageVector = AppIcons.ChevronRight, tint = colors.inkSubtle, size = 15.dp)
                             }
-                        }
-                        if (idx < state.heldBaskets.lastIndex) {
-                            AppSettingsDivider()
                         }
                     }
                 }
             }
         }
 
-        // Recent Bills (compact clean ledger rows -> tap to open full Receipt popover)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item(key = "sales_hdr", contentType = "header") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
+                    .padding(start = 4.dp, end = 4.dp, top = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom,
             ) {
                 AppText(text = strings.recentCounterBills, style = AppTheme.typography.title.copy(fontSize = 19.sp))
                 AppText(text = "${state.recentSales.size}", style = AppTheme.typography.mono, color = colors.inkMuted)
             }
+        }
 
-            if (state.recentSales.isEmpty()) {
+        if (state.recentSales.isEmpty()) {
+            item(key = "sales_empty", contentType = "empty") {
                 AppSettingsGroup {
                     Box(
                         modifier = Modifier
@@ -168,69 +168,64 @@ fun BillsScreen(
                         AppText(text = "No completed counter bills yet.", style = AppTheme.typography.body, color = colors.inkMuted)
                     }
                 }
-            } else {
+            }
+        } else {
+            items(state.recentSales, key = { "sale_${it.id}" }, contentType = { "sale_row" }) { sale ->
+                val timeText = remember(sale.createdAt) {
+                    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(sale.createdAt))
+                }
+                val payLabel = when (sale.paymentMethod) {
+                    PaymentMethod.CASH -> strings.payCash
+                    PaymentMethod.UPI -> strings.payUpi
+                    PaymentMethod.TAB -> strings.payTab
+                }
                 AppSettingsGroup {
-                    state.recentSales.forEachIndexed { idx, sale ->
-                        val timeText = remember(sale.createdAt) {
-                            DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(sale.createdAt))
-                        }
-                        val payLabel = when (sale.paymentMethod) {
-                            PaymentMethod.CASH -> strings.payCash
-                            PaymentMethod.UPI -> strings.payUpi
-                            PaymentMethod.TAB -> strings.payTab
-                        }
-                        AppPressScaleBox(
-                            onClick = { onOpenSaleDetail(sale) },
-                            scaleOnPress = 0.985f,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                    AppPressScaleBox(
+                        onClick = { onOpenSaleDetail(sale) },
+                        scaleOnPress = 0.985f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                AppText(
+                                    text = sale.summaryText,
+                                    style = AppTheme.typography.bodyBold,
+                                    maxLines = 1,
+                                )
+                                AppText(
+                                    text = "$payLabel · $timeText",
+                                    style = AppTheme.typography.label,
+                                    color = colors.inkMuted,
+                                    maxLines = 1,
+                                )
+                            }
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(end = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                                ) {
-                                    AppText(
-                                        text = sale.summaryText,
-                                        style = AppTheme.typography.bodyBold,
-                                        maxLines = 1,
-                                    )
-                                    AppText(
-                                        text = "$payLabel · $timeText",
-                                        style = AppTheme.typography.label,
-                                        color = colors.inkMuted,
-                                        maxLines = 1,
-                                    )
-                                }
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    AppText(
-                                        text = "₹${sale.totalAmount}",
-                                        style = AppTheme.typography.priceCard,
-                                        color = colors.price,
-                                    )
-                                    AppIcon(imageVector = AppIcons.ChevronRight, tint = colors.inkSubtle, size = 15.dp)
-                                }
+                                AppText(
+                                    text = "₹${sale.totalAmount}",
+                                    style = AppTheme.typography.priceCard,
+                                    color = colors.price,
+                                )
+                                AppIcon(imageVector = AppIcons.ChevronRight, tint = colors.inkSubtle, size = 15.dp)
                             }
-                        }
-                        if (idx < state.recentSales.lastIndex) {
-                            AppSettingsDivider()
                         }
                     }
                 }
             }
         }
-
-        Spacer(Modifier.height(8.dp))
     }
 }
 

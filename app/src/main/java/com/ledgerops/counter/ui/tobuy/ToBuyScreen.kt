@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,10 +13,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,50 +74,52 @@ fun ToBuyScreen(
 ) {
     val colors = AppTheme.colors
     val strings = AppTheme.strings
-    val scrollState = rememberScrollState()
-    LaunchedEffect(scrollState) {
-        snapshotFlow { scrollState.canScrollBackward }
+    val listState = rememberLazyListState()
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.canScrollBackward }
             .distinctUntilChanged()
             .collect { onScrollBackwardChange(it) }
     }
 
     val pendingCount = remember(state.toBuyNotes) { state.toBuyNotes.count { !it.bought } }
     val doneCount = remember(state.toBuyNotes) { state.toBuyNotes.count { it.bought } }
+    val filtered = remember(state.toBuyNotes, state.toBuyFilter) {
+        state.toBuyNotes.filter { if (state.toBuyFilter == ToBuyFilter.PENDING) !it.bought else it.bought }
+    }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(
-                start = 20.dp,
-                end = 20.dp,
-                top = topInsetPadding + 14.dp,
-                bottom = bottomInsetPadding,
-            ),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            end = 20.dp,
+            top = topInsetPadding + 14.dp,
+            bottom = bottomInsetPadding,
+        ),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        AppPrimaryButton(
-            text = strings.snapToBuy,
-            icon = AppIcons.Camera,
-            onClick = onOpenSnap,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        item(key = "snap_cta", contentType = "cta") {
+            AppPrimaryButton(
+                text = strings.snapToBuy,
+                icon = AppIcons.Camera,
+                onClick = onOpenSnap,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
 
-        GlidingSegmentedTabs(
-            items = listOf(
-                ToBuyFilter.PENDING to "${strings.needToBuy} ($pendingCount)",
-                ToBuyFilter.BOUGHT to "${strings.checkedOff} ($doneCount)",
-            ),
-            selected = state.toBuyFilter,
-            onSelect = onSelectFilter,
-        )
+        item(key = "filter_tabs", contentType = "tabs") {
+            GlidingSegmentedTabs(
+                items = listOf(
+                    ToBuyFilter.PENDING to "${strings.needToBuy} ($pendingCount)",
+                    ToBuyFilter.BOUGHT to "${strings.checkedOff} ($doneCount)",
+                ),
+                selected = state.toBuyFilter,
+                onSelect = onSelectFilter,
+            )
+        }
 
-        DirectionalTabContent(targetState = state.toBuyFilter) { filter ->
-            val filtered = remember(state.toBuyNotes, filter) {
-                state.toBuyNotes.filter { if (filter == ToBuyFilter.PENDING) !it.bought else it.bought }
-            }
-
-            if (filtered.isEmpty()) {
+        if (filtered.isEmpty()) {
+            item(key = "tobuy_empty", contentType = "empty") {
                 AppSettingsGroup {
                     Box(
                         modifier = Modifier
@@ -124,7 +128,7 @@ fun ToBuyScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         AppText(
-                            text = if (filter == ToBuyFilter.PENDING) {
+                            text = if (state.toBuyFilter == ToBuyFilter.PENDING) {
                                 "All restock items are checked off."
                             } else {
                                 "No checked-off items yet."
@@ -134,80 +138,80 @@ fun ToBuyScreen(
                         )
                     }
                 }
-            } else {
+            }
+        } else {
+            itemsIndexed(filtered, key = { _, e -> e.id }, contentType = { _, _ -> "tobuy_row" }) { _, entry ->
+                val urgent = entry.tag.equals("Urgent", ignoreCase = true) || entry.tag.contains("ਜ਼ਰੂਰੀ")
+                val photoFile = remember(entry.photoPath) {
+                    entry.photoPath.takeIf { it.isNotBlank() }?.let { File(it) }
+                }
                 AppSettingsGroup {
-                    filtered.forEachIndexed { idx, entry ->
-                        val urgent = entry.tag.equals("Urgent", ignoreCase = true) || entry.tag.contains("ਜ਼ਰੂਰੀ")
-                        AppPressScaleBox(
-                            onClick = { onOpenDetail(entry) },
-                            scaleOnPress = 0.985f,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 15.dp),
+                    AppPressScaleBox(
+                        onClick = { onOpenDetail(entry) },
+                        scaleOnPress = 0.985f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .appGlassSurface(shape = RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .appGlassSurface(shape = RoundedCornerShape(12.dp)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (entry.photoPath.isNotBlank()) {
-                                        AsyncImage(
-                                            model = File(entry.photoPath),
-                                            contentDescription = entry.label,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    } else {
-                                        AppIcon(imageVector = AppIcons.Camera, tint = colors.inkMuted, size = 18.dp)
-                                    }
-                                }
-
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                                ) {
-                                    AppText(
-                                        text = entry.label.ifBlank { entry.tag },
-                                        style = AppTheme.typography.bodyBold,
-                                        color = if (entry.bought) colors.inkMuted else colors.ink,
-                                        maxLines = 1,
+                                if (photoFile != null) {
+                                    AsyncImage(
+                                        model = photoFile,
+                                        contentDescription = entry.label,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
                                     )
-                                    AppText(
-                                        text = entry.tag,
-                                        style = AppTheme.typography.label,
-                                        color = if (urgent) colors.secondary else colors.inkMuted,
-                                        maxLines = 1,
-                                    )
+                                } else {
+                                    AppIcon(imageVector = AppIcons.Camera, tint = colors.inkMuted, size = 18.dp)
                                 }
-
-                                AppPressScaleBox(
-                                    onClick = { onToggleBought(entry) },
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .background(if (entry.bought) colors.price else Color.Transparent)
-                                        .border(
-                                            width = if (entry.bought) 0.dp else 1.2.dp,
-                                            color = if (entry.bought) Color.Transparent else colors.cardBorder,
-                                            shape = CircleShape,
-                                        ),
-                                ) {
-                                    if (entry.bought) {
-                                        AppIcon(imageVector = AppIcons.Check, tint = Color.White, size = 14.dp)
-                                    }
-                                }
-
-                                AppIcon(imageVector = AppIcons.ChevronRight, tint = colors.inkSubtle, size = 15.dp)
                             }
-                        }
-                        if (idx < filtered.lastIndex) {
-                            AppSettingsDivider()
+
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                AppText(
+                                    text = entry.label.ifBlank { entry.tag },
+                                    style = AppTheme.typography.bodyBold,
+                                    color = if (entry.bought) colors.inkMuted else colors.ink,
+                                    maxLines = 1,
+                                )
+                                AppText(
+                                    text = entry.tag,
+                                    style = AppTheme.typography.label,
+                                    color = if (urgent) colors.secondary else colors.inkMuted,
+                                    maxLines = 1,
+                                )
+                            }
+
+                            AppPressScaleBox(
+                                onClick = { onToggleBought(entry) },
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(if (entry.bought) colors.price else Color.Transparent)
+                                    .border(
+                                        width = if (entry.bought) 0.dp else 1.2.dp,
+                                        color = if (entry.bought) Color.Transparent else colors.cardBorder,
+                                        shape = CircleShape,
+                                    ),
+                            ) {
+                                if (entry.bought) {
+                                    AppIcon(imageVector = AppIcons.Check, tint = Color.White, size = 14.dp)
+                                }
+                            }
+
+                            AppIcon(imageVector = AppIcons.ChevronRight, tint = colors.inkSubtle, size = 15.dp)
                         }
                     }
                 }
