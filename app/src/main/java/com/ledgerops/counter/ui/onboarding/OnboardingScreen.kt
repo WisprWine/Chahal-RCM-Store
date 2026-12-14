@@ -352,7 +352,7 @@ fun OnboardingScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(modifier = Modifier.width(68.dp), contentAlignment = Alignment.CenterStart) {
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = step > 0,
                         enter = fadeIn(tween(180)),
                         exit = fadeOut(tween(120)),
